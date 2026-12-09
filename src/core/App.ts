@@ -108,7 +108,8 @@ export class App {
     })
     this.customizer = new CustomizerScreen(
       shell.customizerHost,
-      (customization) => this.confirmCustomization(customization),
+      this.session,
+      (customization, nickname) => this.confirmCustomization(customization, nickname),
       () => this.cancelCustomization(),
     )
     this.customizeButton.addEventListener('click', () => this.openCustomizationEditor())
@@ -130,9 +131,7 @@ export class App {
       this.scene?.setInteractionEnabled(!isVisible)
       this.guestbookScene?.setInteractionEnabled(!isVisible)
     })
-    this.entryScreen = new EntryScreen(shell.entryHost, this.session, (nickname) => {
-      void this.enterGallery(nickname)
-    })
+    this.entryScreen = new EntryScreen(shell.entryHost, () => this.openEntryCustomizer())
   }
 
   start(): void {
@@ -159,9 +158,8 @@ export class App {
     this.photoButton.hidden = !(this.guestbookScene || (this.scene && !this.currentRoomDefinition.cinema))
   }
 
-  private async enterGallery(nickname: string): Promise<void> {
-    this.session.setNickname(nickname)
-    this.guestbookUi.setNickname(this.session.nickname)
+  /** 첫 화면의 "입장하기" → 꾸미기 화면 (닉네임은 여기서 입력) */
+  private openEntryCustomizer(): void {
     this.photoButton.hidden = true
     this.entryScreen.hide()
     this.customizerMode = 'entry'
@@ -374,9 +372,11 @@ export class App {
     }
   }
 
-  private confirmCustomization(customization: FrogCustomization): void {
+  private confirmCustomization(customization: FrogCustomization, nickname: string): void {
     this.customizationStore.save(customization)
     if (this.customizerMode === 'entry') {
+      this.session.setNickname(nickname)
+      this.guestbookUi.setNickname(this.session.nickname)
       void this.initializeGallery(true)
       return
     }
