@@ -26,25 +26,7 @@ export function createExhibitionShell(rootElement: HTMLElement): ExhibitionShell
   rootElement.innerHTML = `
     <main class="exhibition-app">
       <div class="scene-canvas" aria-label="3D exhibition"></div>
-      <section class="entry-screen" aria-labelledby="entry-title">
-        <form class="entry-card" novalidate>
-          <p class="entry-card__eyebrow">B. PHOTO PROJECT</p>
-          <h1 id="entry-title">GALLERY</h1>
-          <label class="entry-card__label" for="visitor-nickname">닉네임</label>
-          <input
-            id="visitor-nickname"
-            class="entry-card__input"
-            name="nickname"
-            type="text"
-            maxlength="12"
-            autocomplete="nickname"
-            placeholder="닉네임을 입력해주세요"
-            aria-describedby="nickname-hint"
-          >
-          <p id="nickname-hint" class="entry-card__hint">최대 12자</p>
-          <button class="entry-card__submit" type="submit" disabled>입장하기</button>
-        </form>
-      </section>
+      <section class="entry-screen" aria-label="전시 입구"></section>
       <section class="loading-screen" aria-live="polite" aria-busy="true" hidden>
         <div class="loading-screen__card">
           <p class="loading-screen__message">입장 중...</p>

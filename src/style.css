@@ -128,71 +128,106 @@ button {
   inset: 0;
 }
 
+/*
+ * 첫 화면 (src/ui/EntryScreen.ts): 대리석 책상 + 책 + 날아오는 편지 봉투 → 하트 편지지
+ * 책상 무늬는 src/assets/entry/desk-marble.jpg (비서재 책상 사진을 참고해 만든 무늬 이미지)
+ */
 .entry-screen {
   z-index: 10;
-  display: grid;
-  place-items: center;
-  padding: calc(1.5rem + var(--safe-top)) calc(1.5rem + var(--safe-right)) calc(1.5rem + var(--safe-bottom)) calc(1.5rem + var(--safe-left));
-  background: var(--brand-paper);
+  overflow: hidden;
+  background: url('./assets/entry/desk-marble.jpg') center / cover no-repeat, #121212;
 }
 
-.entry-card {
-  width: min(100%, 24rem);
-  color: var(--brand-ink);
+.entry-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+.entry-desk {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+}
+/* 가장자리를 살짝 어둡게: 조명 아래 책상 느낌 */
+.entry-desk::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 45%, rgb(0 0 0 / 45%) 100%); }
+.entry-stage { position: relative; z-index: 1; width: min(48rem, 92vw); aspect-ratio: 16 / 10; }
+
+/* 책: 흰 표지 + 진초록 띠 */
+.entry-book { position: absolute; left: 7%; top: 6%; width: 40%; aspect-ratio: 3 / 4.3; transform: rotate(-8deg); filter: drop-shadow(0 18px 22px rgb(0 0 0 / 55%)) drop-shadow(0 2px 3px rgb(0 0 0 / 40%)); }
+.entry-book__pages { position: absolute; inset: 1.2% -1.8% -1.8% 1.2%; border-radius: 2px 4px 4px 2px; background: repeating-linear-gradient(90deg, #f1ece3 0 2px, #ddd5c8 2px 3px); }
+.entry-book__cover { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 2px 4px 4px 2px; padding: 0 9% 7%; background: #f4f1ea; color: var(--brand-ink); }
+.entry-book__cover::before { content: ''; position: absolute; left: 4%; top: 0; bottom: 0; width: 1px; background: rgb(0 0 0 / 7%); }
+.entry-book__art { position: relative; height: 38%; margin: 0 -9.9%; overflow: hidden; background: linear-gradient(160deg, #24332a, #0f1a12); }
+.entry-book__art::before, .entry-book__art::after { content: ''; position: absolute; filter: blur(5px); }
+.entry-book__art::before { left: 38%; top: 22%; width: 40%; height: 62%; border-radius: 43% 57% 62% 38% / 45% 38% 62% 55%; background: rgb(232 205 160 / 70%); }
+.entry-book__art::after { left: 22%; top: 40%; width: 30%; height: 42%; border-radius: 60% 40% 35% 65% / 50% 62% 38% 50%; background: rgb(214 140 120 / 45%); }
+.entry-book__bar { height: 2.6%; margin-top: 10%; background: var(--brand-deep); }
+.entry-book__bar--thin { height: 2.4%; margin-top: 5%; }
+.entry-book__title { margin: 5% 0 0; font-size: clamp(1rem, 2.9vw, 1.55rem); font-weight: 600; letter-spacing: -.05em; line-height: 1.15; }
+.entry-book__sub { margin: 2% 0 0; color: #444; font-size: clamp(.62rem, 1.6vw, .86rem); letter-spacing: -.02em; }
+.entry-book__lib { margin: 6% 0 0; font-size: clamp(.6rem, 1.4vw, .78rem); font-weight: 600; }
+.entry-book__handle { margin: auto 0 0; color: #6b6b6b; font-size: clamp(.45rem, 1.1vw, .6rem); letter-spacing: .02em; }
+
+/* 편지 봉투: 화면 오른쪽 위 밖에서 빙그르르 날아와 책 옆에 떨어진다 */
+.entry-note {
+  --rest: rotate(11deg);
+  position: absolute; left: 57%; top: 12%; width: 42%; aspect-ratio: 26 / 28;
+  border: 0; padding: 0; background: none; color: inherit; cursor: pointer;
+  transform: var(--rest);
+  filter: drop-shadow(0 12px 14px rgb(0 0 0 / 50%)) drop-shadow(0 1px 2px rgb(0 0 0 / 35%));
+  animation: entry-note-toss 1s cubic-bezier(.2, .7, .25, 1) .45s both;
+}
+.entry-note svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.entry-note__wiggle { transform-origin: 50% 50%; transition: transform 220ms ease; }
+.entry-note:hover .entry-note__wiggle { transform: translateY(-4px) rotate(-2deg) scale(1.03); }
+.entry-note__click { transform-box: fill-box; transform-origin: center; animation: entry-click-bob 1.4s ease-in-out 1.6s infinite; }
+@keyframes entry-note-toss {
+  0% { transform: translate(85vw, -60vh) rotate(-150deg); opacity: 0; }
+  10% { opacity: 1; }
+  78% { transform: translate(-2%, 2%) rotate(17deg); }
+  100% { transform: var(--rest); }
+}
+@keyframes entry-click-bob { 0%, 100% { transform: translateY(0) rotate(-8deg); } 50% { transform: translateY(-5px) rotate(-4deg); } }
+
+.entry-hint { position: absolute; z-index: 1; left: 0; right: 0; bottom: calc(6vh + var(--safe-bottom)); margin: 0; color: rgb(255 255 255 / 72%); font-size: .85rem; letter-spacing: .02em; text-align: center; animation: entry-fade-in .6s ease 1.6s both; }
+@keyframes entry-fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* 하트 편지지: 봉투 속 하트를 크게 꺼낸 모습. 안의 글자 크기는 하트 너비(cqw)에 맞춰 함께 커지고 작아진다 */
+.entry-letter-layer {
+  position: absolute; inset: 0; z-index: 2; display: grid; place-items: center;
+  overflow: auto; overscroll-behavior: contain;
+  padding: calc(3vh + var(--safe-top)) .5rem calc(3vh + var(--safe-bottom));
+  background: rgb(0 0 0 / 58%); backdrop-filter: blur(3px);
+}
+.entry-letter-layer[hidden] { display: none; }
+.heart-letter { position: relative; container-type: inline-size; width: min(56rem, 100%, 100vh); aspect-ratio: 100 / 96; color: #fbf1e4; filter: drop-shadow(0 26px 38px rgb(0 0 0 / 55%)); animation: entry-heart-out .6s cubic-bezier(.2, .8, .25, 1) both; }
+@keyframes entry-heart-out { from { transform: translateY(18%) scale(.3) rotate(-10deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.heart-letter__paper { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.heart-letter__close { position: absolute; right: 12%; top: 7%; z-index: 2; border: 0; background: none; color: rgb(251 241 228 / 85%); font-size: max(22px, 3.4cqw); line-height: 1; cursor: pointer; }
+/* 내용은 하트 가운데 세로 띠에 쌓는다. 하트가 아래로 좁아지므로 아래 글일수록 폭을 줄인다 */
+.heart-letter__content { position: absolute; left: 50%; top: 12%; width: 62cqw; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; text-align: center; }
+.heart-letter__photo { position: relative; width: 30cqw; margin: 0; padding: 1cqw 1cqw 3cqw; background: #fff; transform: rotate(-2.5deg); box-shadow: 0 .6cqw 2cqw rgb(0 0 0 / 28%); }
+.heart-letter__photo img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.heart-letter__photo::before { content: ''; position: absolute; left: 50%; top: -1.5cqw; width: 9cqw; height: 2.8cqw; transform: translateX(-50%) rotate(4deg); background: rgb(230 220 200 / 70%); }
+.heart-letter__eyebrow { margin: 2.6cqw 0 0; color: rgb(251 241 228 / 72%); font-size: 1.55cqw; font-weight: 700; letter-spacing: .16em; }
+.heart-letter h1 { margin: .8cqw 0 0; font-size: 6cqw; font-weight: 600; letter-spacing: -.06em; line-height: 1; }
+.heart-letter__theme { margin: .9cqw 0 0; font-size: 2.2cqw; font-weight: 600; }
+.heart-letter__date { margin: 1.6cqw 0 0; padding: 1cqw 2cqw; border-top: 1px dashed rgb(251 241 228 / 45%); border-bottom: 1px dashed rgb(251 241 228 / 45%); font-size: 1.95cqw; font-weight: 600; }
+.heart-letter__text { max-width: 50cqw; margin: 1.8cqw 0 0; color: rgb(251 241 228 / 92%); font-size: 1.85cqw; line-height: 1.6; word-break: keep-all; }
+.heart-letter__text--sub { max-width: 40cqw; margin-top: 1cqw; color: rgb(251 241 228 / 72%); font-size: 1.65cqw; }
+.heart-letter__enter { width: 22cqw; margin-top: 2.2cqw; border: 0; border-radius: 999px; padding: 1.5cqw 1rem; background: #fbf1e4; color: #5e1a15; font: inherit; font-size: 2.1cqw; font-weight: 700; cursor: pointer; box-shadow: 0 .5cqw 1.4cqw rgb(0 0 0 / 25%); transition: transform 160ms ease; }
+.heart-letter__enter:active { transform: translateY(1px); }
+
+@media (max-width: 680px) {
+  .entry-stage { width: 92vw; aspect-ratio: 3 / 4.6; }
+  .entry-book { left: 6%; top: 2%; width: 62%; }
+  .entry-note { left: 32%; top: 50%; width: 62%; }
+  /* 휴대폰: 글씨를 읽을 수 있게 하트를 화면보다 크게 (양옆 둥근 부분은 살짝 화면 밖) */
+  .entry-letter-layer { padding-left: 0; padding-right: 0; overflow-x: hidden; }
+  .heart-letter { width: 150vw; margin-left: -25vw; }
+  .heart-letter__close { right: 22%; top: 9%; }
 }
 
-.entry-card__eyebrow {
-  margin: 0 0 0.85rem;
-  color: var(--ink-muted);
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.16em;
+@media (prefers-reduced-motion: reduce) {
+  .entry-note, .entry-note__click, .entry-hint, .heart-letter { animation: none; }
 }
 
-.entry-card h1 {
-  margin: 0 0 2.35rem;
-  font-size: clamp(2.65rem, 9vw, 4.6rem);
-  font-weight: 500;
-  letter-spacing: -0.075em;
-  line-height: 0.9;
-}
-
-.entry-card__label {
-  display: block;
-  margin-bottom: 0.55rem;
-  color: var(--brand-ink);
-  font-size: 0.83rem;
-  font-weight: 600;
-}
-
-.entry-card__input {
-  width: 100%;
-  border: 1px solid var(--brand-line);
-  border-radius: 0.45rem;
-  outline: none;
-  padding: 0.9rem 1rem;
-  background: var(--surface);
-  color: var(--brand-ink);
-  font-size: 1rem;
-  transition: border-color 160ms ease, box-shadow 160ms ease;
-}
-
-.entry-card__input::placeholder {
-  color: var(--ink-muted);
-}
-
-.entry-card__input:focus {
-  border-color: var(--brand-deep);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-deep) 28%, transparent);
-}
-
-.entry-card__hint {
-  margin: 0.5rem 0 1.55rem;
-  color: var(--ink-muted);
-  font-size: 0.76rem;
-}
-
-.entry-card__submit,
 .guide-dialog__confirm,
 .loading-screen__retry {
   width: 100%;
@@ -206,27 +241,20 @@ button {
   transition: background 160ms ease, border-color 160ms ease, transform 160ms ease;
 }
 
-.entry-card__submit:hover:not(:disabled),
 .guide-dialog__confirm:hover,
 .loading-screen__retry:hover {
   border-color: var(--brand-deep);
   background: var(--brand-deep);
 }
 
-.entry-card__submit:active:not(:disabled),
 .guide-dialog__confirm:active,
 .loading-screen__retry:active {
   transform: translateY(1px);
 }
 
-.entry-card__submit:disabled {
-  border-color: var(--brand-line);
-  background: var(--brand-line);
-  color: var(--ink-muted);
-  cursor: not-allowed;
-}
-
-.entry-card__submit:focus-visible,
+.entry-note:focus-visible,
+.heart-letter__close:focus-visible,
+.heart-letter__enter:focus-visible,
 .guide-dialog__confirm:focus-visible,
 .loading-screen__retry:focus-visible,
 .guide-dialog__close:focus-visible,
@@ -538,15 +566,67 @@ button {
 .customizer-screen { position: absolute; z-index: 60; inset: 0; overflow: auto; overscroll-behavior: contain; padding: calc(clamp(1rem, 3vw, 2.5rem) + var(--safe-top)) calc(clamp(1rem, 3vw, 2.5rem) + var(--safe-right)) calc(clamp(1rem, 3vw, 2.5rem) + var(--safe-bottom)) calc(clamp(1rem, 3vw, 2.5rem) + var(--safe-left)); background: var(--brand-paper); color: var(--brand-ink); }
 .customizer-screen__panel { width: min(100%, 70rem); min-height: 100%; margin: 0 auto; display: grid; grid-template-rows: auto 1fr auto; }
 .customizer-screen__header { margin-bottom: 1rem; }.customizer-screen__header p { margin: 0 0 .4rem; color: var(--ink-muted); font-size: .7rem; font-weight: 700; letter-spacing: .14em; }.customizer-screen__header h1 { margin: 0; font-size: clamp(1.65rem, 3vw, 2.5rem); letter-spacing: -.06em; }.customizer-screen__header span { display:block; margin-top:.55rem; color:var(--ink-muted); font-size:.9rem; }
-.customizer-screen__body { display:grid; grid-template-columns:minmax(18rem,.9fr) minmax(24rem,1.25fr); gap:clamp(1.1rem,3vw,2.5rem); align-items:stretch; }
+.customizer-screen__body { display:grid; grid-template-columns:minmax(17rem,.75fr) minmax(24rem,1.25fr); gap:clamp(1.1rem,3vw,2.5rem); align-items:stretch; }
 .customizer-inventory { order:0; padding:1rem; border:1px solid var(--brand-line); border-radius:.75rem; background:var(--surface); align-self:start; }
 .customizer-colors h2,.inventory-slot h2 { margin:0 0 .65rem; color:var(--ink-muted); font-size:.76rem; letter-spacing:.1em; }.customizer-colors>div { display:flex; gap:.55rem; }.color-chip { display:grid; justify-items:center; gap:.35rem; border:0; padding:0; background:transparent; color:var(--brand-ink); font-size:.72rem; }.color-chip span { display:block; width:2.15rem; height:2.15rem; border:2px solid transparent; border-radius:50%; }.color-chip.is-selected span { border-color:var(--brand-deep); box-shadow:0 0 0 2px var(--surface),0 0 0 3px var(--brand-deep); }.color-chip:hover span { transform:scale(1.06); }
 .inventory-slot { margin-top:1.25rem; }.inventory-slot__cards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.45rem; }.inventory-card { min-height:4.6rem; display:grid; place-items:center; gap:.15rem; border:1px solid transparent; border-radius:.55rem; padding:.4rem .2rem; background:var(--surface); color:var(--brand-ink); font-size:.66rem; box-shadow:0 1px 2px color-mix(in srgb, var(--brand-ink) 10%, transparent), 0 2px 8px color-mix(in srgb, var(--brand-ink) 8%, transparent); transition:box-shadow 160ms ease, transform 160ms ease; }.inventory-card span { font-size:1.25rem; line-height:1; }.inventory-card.is-selected { border-color:var(--brand-deep); background:var(--surface); box-shadow:inset 0 0 0 1px var(--brand-deep), 0 2px 8px color-mix(in srgb, var(--brand-deep) 16%, transparent); }.inventory-card:hover { transform:translateY(-1px); box-shadow:0 2px 4px color-mix(in srgb, var(--brand-ink) 12%, transparent), 0 6px 14px color-mix(in srgb, var(--brand-ink) 10%, transparent); }.inventory-card:active { transform:translateY(0); }
-.customizer-preview { display:grid; grid-template-rows:minmax(23rem,1fr) auto; min-height:28rem; overflow:hidden; border:1px solid var(--brand-line); border-radius:.75rem; background:var(--brand-paper); }.customizer-preview__canvas { min-height:23rem; touch-action:none; background:url('./assets/miniroom-bg.svg') 50% 72% / 165% 165% no-repeat; }.customizer-preview__canvas canvas { display:block; width:100%; height:100%; }.customizer-preview p { margin:0; padding:.7rem; color:var(--ink-muted); text-align:center; font-size:.78rem; background:var(--surface); }
-.inventory-summary { display:flex; align-items:center; justify-content:space-between; margin-top:1.25rem; color:var(--ink-muted); font-size:.78rem; }.inventory-summary b { color:var(--brand-ink); }.inventory-clear { border:0; padding:.2rem 0; background:transparent; color:var(--ink-muted); font-size:.74rem; text-decoration:underline; text-underline-offset:.2em; cursor:pointer; }.inventory-clear:hover { color:var(--brand-ink); }.inventory-clear:disabled { opacity:.4; cursor:default; text-decoration:none; }
+.customizer-preview { display:grid; grid-template-rows:18rem auto; overflow:hidden; border:1px solid var(--brand-line); border-radius:.75rem; background:var(--brand-paper); }.customizer-preview__canvas { min-height:18rem; touch-action:none; background:url('./assets/miniroom-bg.svg') 50% 72% / 165% 165% no-repeat; }.customizer-preview__canvas canvas { display:block; width:100%; height:100%; }.customizer-preview p { margin:0; padding:.7rem; color:var(--ink-muted); text-align:center; font-size:.78rem; background:var(--surface); }
+.inventory-summary { display:flex; align-items:center; justify-content:space-between; margin-top:1.25rem; color:var(--ink-muted); font-size:.78rem; }.inventory-summary b { color:var(--brand-ink); }
 .inventory-slot__cards--three { grid-template-columns:repeat(3,minmax(0,1fr)); }
 .customizer-preview__canvas { position:relative; }.customizer-preview .customizer-notice { position:absolute; z-index:2; top:.9rem; left:50%; max-width:calc(100% - 2rem); margin:0; transform:translateX(-50%); border-radius:.45rem; padding:.55rem .85rem; background:color-mix(in srgb, var(--brand-deep) 88%, transparent); color:var(--surface); font-size:.78rem; text-align:center; box-shadow:0 5px 16px rgb(0 0 0 / 18%); pointer-events:none; animation:room-notice-in 220ms ease both; }
 .customizer-screen__footer { display:flex; justify-content:space-between; gap:1rem; margin-top:1rem; padding:1rem 0; }.customizer-screen__footer button { border:1px solid var(--brand-line); border-radius:.45rem; padding:.75rem .9rem; background:var(--surface); color:var(--brand-ink); font-weight:650; }.customizer-screen__footer>div { display:flex; gap:.5rem; }.customizer-screen__footer .customizer-confirm { border-color:var(--brand-deep); background:var(--brand-deep); color:var(--surface); }
+/* 꾸미기 화면 왼쪽: 미리보기(작게) 아래에 닉네임·컬러·RANDOM/OFF */
+.customizer-screen__footer { justify-content:flex-end; }
+.customizer-side { display:grid; gap:.9rem; align-content:start; }
+.customizer-settings { display:grid; gap:1rem; padding:1rem; border:1px solid var(--brand-line); border-radius:.75rem; background:var(--surface); }
+.customizer-settings__title { display:block; margin:0 0 .55rem; color:var(--ink-muted); font-size:.76rem; font-weight:700; letter-spacing:.1em; }
+.customizer-nickname[hidden] { display:none; }
+.customizer-nickname__input { width:100%; border:1px solid var(--brand-line); border-radius:.45rem; outline:none; padding:.7rem .85rem; background:var(--surface); color:var(--brand-ink); font:inherit; font-size:.95rem; transition:border-color 160ms ease, box-shadow 160ms ease; }
+.customizer-nickname__input::placeholder { color:var(--ink-muted); }
+.customizer-nickname__input:focus { border-color:var(--brand-deep); box-shadow:0 0 0 3px color-mix(in srgb, var(--brand-deep) 28%, transparent); }
+.customizer-nickname__hint { margin:.35rem 0 0; color:var(--ink-muted); font-size:.72rem; }
+.customizer-quick { display:grid; grid-template-columns:1fr 1fr; gap:.5rem; }
+.customizer-quick button { border:1px solid var(--brand-line); border-radius:.45rem; padding:.7rem; background:var(--surface); color:var(--brand-ink); font:inherit; font-size:.85rem; font-weight:700; letter-spacing:.06em; cursor:pointer; transition:transform 160ms ease; }
+.customizer-quick .customizer-quick__random { border-color:var(--brand-deep); background:var(--brand-deep); color:var(--surface); }
+.customizer-quick button:active { transform:translateY(1px); }
+.customizer-inventory > .inventory-summary:first-child { margin-top:0; }
+.customizer-screen__footer .customizer-confirm:disabled { border-color:var(--brand-line); background:var(--brand-line); color:var(--ink-muted); cursor:not-allowed; }
+
+/*
+ * CUSTOM 화면 어두운 테마: 진입화면(대리석 책상)과 톤을 맞춘다.
+ * 바탕 = 어둡게 깐 대리석, 글자 = 크림색, 강조(버튼·선택 테두리) = 하트 편지 "입장하기" 버튼과 같은 크림 + 와인.
+ * 위의 밝은 기본값을 이 블록이 덮어쓴다. 색을 바꾸려면 아래 변수만 고치면 된다.
+ */
+.customizer-screen {
+  --custom-text: #f2eee9;
+  --custom-muted: #a9a29a;
+  --custom-faint: #8a847d;
+  --custom-panel: rgb(24 24 24 / 78%);
+  --custom-line: rgb(255 255 255 / 12%);
+  --custom-accent: #fbf1e4;
+  --custom-accent-ink: #5e1a15;
+  background: linear-gradient(rgb(0 0 0 / 62%), rgb(0 0 0 / 62%)), url('./assets/entry/desk-marble.jpg') center / cover no-repeat, #121212;
+  color: var(--custom-text);
+}
+.customizer-screen__header p, .customizer-screen__header span { color:var(--custom-muted); }
+.customizer-screen__header h1 { color:var(--custom-text); letter-spacing:-.02em; }
+.customizer-settings, .customizer-inventory { border-color:var(--custom-line); background:var(--custom-panel); backdrop-filter:blur(6px); }
+.customizer-preview { border-color:var(--custom-line); }
+.customizer-preview p { background:rgb(24 24 24 / 90%); color:var(--custom-muted); }
+.customizer-settings__title, .inventory-slot h2, .inventory-summary { color:var(--custom-muted); }
+.inventory-summary b { color:var(--custom-text); }
+.customizer-nickname__input { border-color:rgb(255 255 255 / 18%); background:rgb(255 255 255 / 6%); color:var(--custom-text); }
+.customizer-nickname__input::placeholder, .customizer-nickname__hint { color:var(--custom-faint); }
+.customizer-nickname__input:focus { border-color:var(--custom-accent); box-shadow:0 0 0 3px rgb(251 241 228 / 22%); }
+.color-chip.is-selected span { border-color:var(--custom-accent); box-shadow:0 0 0 2px #181818, 0 0 0 3px var(--custom-accent); }
+.inventory-card { border-color:rgb(255 255 255 / 8%); background:rgb(255 255 255 / 6%); color:#e9e4de; box-shadow:none; }
+.inventory-card:hover { box-shadow:0 4px 12px rgb(0 0 0 / 35%); }
+.inventory-card.is-selected { border-color:var(--custom-accent); background:rgb(251 241 228 / 12%); box-shadow:inset 0 0 0 1px var(--custom-accent); }
+.customizer-quick button, .customizer-screen__footer button { border-color:rgb(255 255 255 / 25%); background:transparent; color:var(--custom-text); }
+.customizer-screen__footer button { border-radius:999px; padding:.8rem 1.4rem; }
+.customizer-quick .customizer-quick__random { border-color:var(--custom-accent); background:var(--custom-accent); color:var(--custom-accent-ink); }
+.customizer-screen__footer .customizer-confirm { border-color:var(--custom-accent); border-radius:999px; padding:.8rem 1.4rem; background:var(--custom-accent); color:var(--custom-accent-ink); }
+.customizer-screen__footer .customizer-confirm:disabled { border-color:transparent; background:rgb(255 255 255 / 12%); color:var(--custom-faint); }
 
 .artwork-viewer {
   position: absolute;
@@ -1119,10 +1199,11 @@ button {
 }
 
 @media (max-width: 680px) {
-  .customizer-screen__body { grid-template-columns:1fr; }.customizer-preview { order:-1; min-height:20rem; }.customizer-preview__canvas { min-height:19rem; }.inventory-slot__cards { grid-template-columns:repeat(4,minmax(3.5rem,1fr)); }.inventory-slot__cards--three { grid-template-columns:repeat(3,minmax(3.5rem,1fr)); }.customizer-screen__footer { position:sticky; bottom:0; z-index:3; background:var(--brand-paper); }
+  .customizer-screen__body { grid-template-columns:1fr; }.customizer-preview { grid-template-rows:16rem auto; }.customizer-preview__canvas { min-height:16rem; }.inventory-slot__cards { grid-template-columns:repeat(4,minmax(3.5rem,1fr)); }.inventory-slot__cards--three { grid-template-columns:repeat(3,minmax(3.5rem,1fr)); }.customizer-screen__footer { position:sticky; bottom:0; z-index:3; background:rgb(14 14 14 / 94%); }
   /* 하단 버튼이 화면 맨 아래에 딱 붙도록: 스크롤 영역의 아래 여백을 없애고, 그만큼(+ 홈 바 여백)을 버튼 영역 배경으로 채운다 */
   .customizer-screen { padding-bottom:0; }
-  .customizer-screen__footer { margin-bottom:0; padding-bottom:calc(1rem + var(--safe-bottom)); box-shadow:0 -10px 16px -12px color-mix(in srgb, var(--brand-ink) 25%, transparent); }
+  /* 버튼 띠를 화면 양옆 끝까지 채운다 (패널 안쪽 여백 밖까지 같은 색을 펼침) */
+  .customizer-screen__footer { margin-bottom:0; padding-bottom:calc(1rem + var(--safe-bottom)); box-shadow:0 0 0 100vmax rgb(14 14 14 / 94%); clip-path:inset(0 -100vmax -100vmax); }
 }
 
 /* 가상 조이스틱 (TODO 3-2): 터치 기기에서만 왼쪽 아래에 보인다. 끝까지 밀면 달리기. */
