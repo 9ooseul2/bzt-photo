@@ -187,7 +187,8 @@ export class App {
         this.emotionState,
         this.customizationStore.state,
         roomDefinition,
-        (artwork) => this.artworkViewer.open(artwork),
+        // 같은 구역(제목이 같은) 사진끼리 벽에 걸린 순서대로 넘겨 본다
+        (artwork) => this.artworkViewer.open(artwork, roomDefinition.artworks.filter((item) => item.title === artwork.title)),
         (intro) => this.roomIntroReader.open(intro),
         (portal) => this.handleExhibitionPortal(portal),
         this.minimapHost,

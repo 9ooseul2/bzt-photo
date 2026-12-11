@@ -45,6 +45,7 @@ import type { ExhibitionRoomDefinition, RoomLightingConfig } from '../rooms/type
 import { RoomNotice } from '../ui/RoomNotice.ts'
 import { SeatKeyHint } from '../ui/SeatKeyHint.ts'
 import type { OccupancyProvider } from '../services/occupancy.ts'
+import { createWallLabels } from './exhibition/debug/wallLabels.ts'
 
 /** 소파 앞 서는 자리에서 이 거리(m) 안에 있으면 키보드 안내(Space 앉기)를 띄운다 */
 const SEAT_KEY_HINT_DISTANCE = 1.0
@@ -223,7 +224,8 @@ export class ExhibitionScene {
       this.pathfinder,
       (portal) => this.onPortalEnter(portal.config),
     )
-    this.artworkGallery = new ArtworkGallery(roomDefinition.artworks, this.room.partitionWalls, this.pathfinder)
+    // 4관 개편: 가벽뿐 아니라 바깥 벽에도 사진을 건다 (사진을 걸 면은 각 벽의 artworkSides로 정함)
+    this.artworkGallery = new ArtworkGallery(roomDefinition.artworks, [...this.room.exteriorWalls, ...this.room.partitionWalls], this.pathfinder)
     this.roomIntroGallery = new RoomIntroGallery(
       roomDefinition.intros,
       [...this.room.exteriorWalls, ...this.room.partitionWalls],
@@ -239,6 +241,10 @@ export class ExhibitionScene {
       ? new TrackLighting(this.room.config, this.artworkGallery, this.roomIntroGallery)
       : undefined
     this.scene.add(this.room.group)
+    // 작업용 벽 이름표: 개발 화면(npm run dev)에서 주소 끝에 ?walls 를 붙였을 때만 보인다
+    if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('walls')) {
+      this.room.group.add(createWallLabels(this.room.config, roomDefinition.id.replace(/^room-/, '')))
+    }
     this.scene.add(this.artworkGallery.group)
     this.scene.add(this.roomIntroGallery.group)
     this.scene.add(this.portals.group)
@@ -366,7 +372,31 @@ export class ExhibitionScene {
       occluders: this.room.getCameraOccluders(),
     }
     const artwork = artworkId ? this.artworkGallery.instances.find((item) => item.config.id === artworkId) : undefined
-    return artwork ? captureArtworkPhoto(stage, artwork) : captureFreePhoto(stage)
+    if (!artwork) return captureFreePhoto(stage)
+    return captureArtworkPhoto({ ...stage, frogStand: this.photoStandFor(artwork) }, artwork)
+  }
+
+  /**
+   * 사진 앞에 깨북이가 이미 서 있으면 그 자리 그대로, 멀리 있으면(확대 화면에서 다른 사진으로 넘긴 경우)
+   * 그 사진의 감상 자리 중 가장 정면인 곳에 잠깐 세워서 찍는다.
+   */
+  private photoStandFor(artwork: ArtworkInstance): { x: number; z: number } | undefined {
+    const frog = this.character.root.position
+    const toFrog = new Vector3(frog.x - artwork.center.x, 0, frog.z - artwork.center.z)
+    const inFront = toFrog.dot(artwork.normal)
+    const sideways = Math.abs(toFrog.x * artwork.normal.z - toFrog.z * artwork.normal.x)
+    if (inFront > 0.5 && inFront < 4.5 && sideways < 1.6) return undefined
+    const front = { x: artwork.center.x + artwork.normal.x * 2.15, z: artwork.center.z + artwork.normal.z * 2.15 }
+    let best: { x: number; z: number } | undefined
+    let bestDistance = Infinity
+    for (const spot of artwork.viewingSpots) {
+      const distance = Math.hypot(spot.position.x - front.x, spot.position.z - front.z)
+      if (distance < bestDistance) {
+        best = spot.position
+        bestDistance = distance
+      }
+    }
+    return best ?? front
   }
 
   applyCustomization(customization: FrogCustomization): void {

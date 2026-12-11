@@ -23,10 +23,6 @@ export const PORTAL_PULSE_AMPLITUDE = 0.045
 export const PORTAL_LABEL_FLOAT_AMPLITUDE = 0.05
 export const PORTAL_LABEL_FLOAT_PERIOD = 3.2
 
-export const EXHIBITION_PORTALS: PortalConfig[] = [
-  { id: 'to-room-2', wallId: 'wall-exterior-north', offsetX: -12.8, label: '전시실 2', action: 'go-to-room', targetRoomId: 'room-2' },
-]
-
 export const GUESTBOOK_PORTALS: PortalConfig[] = [
   // From inside while facing south, positive wall-local X appears on the viewer's left.
   { id: 'to-gallery', wallId: 'guestbook-wall-south', offsetX: 9, label: '전시실로 돌아가기', action: 'return-to-gallery' },

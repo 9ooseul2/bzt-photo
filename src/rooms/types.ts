@@ -11,6 +11,8 @@ export interface RoomAppearanceConfig {
   ceilingColor: string
   floorColor: string
   floorRoughness: number
+  /** 'loop': 루프 카펫 질감 (코드로 만든 무늬, 이미지 파일 없음). 없으면 단색 바닥 */
+  floorTexture?: 'loop'
 }
 
 /** Optional room-level illumination. A defined room controls whether it has a key light. */

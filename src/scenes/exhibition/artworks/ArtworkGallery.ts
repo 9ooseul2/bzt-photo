@@ -26,6 +26,8 @@ import type { ArtworkConfig, FrameStyle, ViewingSpot } from './types.ts'
 import { createViewingSpots } from './viewingSpots.ts'
 
 const DEFAULT_ASPECT_RATIO = 4 / 3
+/** 액자 없는 사진 뒤 받침 두께(m) */
+const PRINT_THICKNESS = 0.01
 const FORWARD = new Vector3(0, 0, 1)
 
 export interface ArtworkInstance {
@@ -162,8 +164,22 @@ export class ArtworkGallery {
     this.validatePlacement(artwork, surface, wall)
     this.addDebugSpots(artwork)
 
+    this.loadTexture(artwork, surface, wall, config.imageUrl, config.fullImageUrl)
+  }
+
+  /**
+   * 벽용 사진을 불러온다. 실패하면(벽용 작은 사진이 아직 없을 때 등) 원본으로 한 번 더 시도한다.
+   */
+  private loadTexture(
+    artwork: ManagedArtwork,
+    surface: { height: number; width: number },
+    wall: ExhibitionWall,
+    url: string,
+    fallbackUrl: string | undefined,
+  ): void {
+    const config = artwork.config
     this.loader.load(
-      publicAsset(config.imageUrl),
+      publicAsset(url),
       (texture) => {
         if (this.disposed) {
           texture.dispose()
@@ -171,13 +187,21 @@ export class ArtworkGallery {
         }
         texture.colorSpace = SRGBColorSpace
         const image = texture.image as { height?: number; width?: number }
-        const aspectRatio = image.width && image.height ? image.width / image.height : DEFAULT_ASPECT_RATIO
+        const crop = config.crop
+        if (crop) {
+          // 텍스처 좌표는 아래쪽이 0이라 세로 위치를 뒤집는다
+          texture.repeat.set(crop.width, crop.height)
+          texture.offset.set(crop.x, 1 - crop.y - crop.height)
+        }
+        const imageAspect = image.width && image.height ? image.width / image.height : DEFAULT_ASPECT_RATIO
+        const aspectRatio = crop ? imageAspect * (crop.width / crop.height) : imageAspect
         this.replaceArtworkVisual(artwork, Math.max(aspectRatio, Number.EPSILON), texture)
         this.validatePlacement(artwork, surface, wall)
       },
       undefined,
       () => {
-        // The intentionally empty sample image paths remain useful as labelled, calm placeholders.
+        // 벽용 작은 사진이 아직 없으면(dev 서버를 켠 뒤 사진을 추가한 경우 등) 원본으로 다시 시도한다
+        if (!this.disposed && fallbackUrl && fallbackUrl !== url) this.loadTexture(artwork, surface, wall, fallbackUrl, undefined)
       },
     )
   }
@@ -192,7 +216,7 @@ export class ArtworkGallery {
   }
 
   private createArtworkVisual(config: ArtworkConfig, aspectRatio: number, texture: Texture): Group {
-    const height = config.width / aspectRatio
+    const height = config.height ?? config.width / aspectRatio
     const visual = new Group()
     visual.name = `${config.id}:visual`
 
@@ -203,7 +227,8 @@ export class ArtworkGallery {
     })
     const photo = new Mesh(new PlaneGeometry(config.width, height), photoMaterial)
     photo.name = `${config.id}:photo`
-    photo.position.z = FRAME_THICKNESS / 2 + 0.002
+    // 액자 없음('none')은 벽에 사진만 붙인 모습: 벽에서 1.2cm만 띄운다
+    photo.position.z = config.frameStyle === 'none' ? -FRAME_THICKNESS / 2 + PRINT_THICKNESS + 0.002 : FRAME_THICKNESS / 2 + 0.002
     photo.castShadow = false
     photo.receiveShadow = true
     visual.add(photo, this.createFrame(config.frameStyle, config.width, height))
@@ -217,11 +242,12 @@ export class ArtworkGallery {
     const wood = '#7a563b'
 
     if (style === 'none') {
+      // 사진 뒤 얇은 판(1cm): 비스듬히 볼 때 사진이 벽에서 떠 보이지 않게만 한다
       const backing = new Mesh(
-        new BoxGeometry(photoWidth, photoHeight, Math.max(0.025, FRAME_THICKNESS * 0.45)),
-        new MeshStandardMaterial({ color: '#d5cec0', roughness: 0.93, metalness: 0 }),
+        new BoxGeometry(photoWidth, photoHeight, PRINT_THICKNESS),
+        new MeshStandardMaterial({ color: '#e8e4dc', roughness: 0.93, metalness: 0 }),
       )
-      backing.position.z = -FRAME_THICKNESS * 0.1
+      backing.position.z = -FRAME_THICKNESS / 2 + PRINT_THICKNESS / 2
       backing.castShadow = false
       backing.receiveShadow = true
       frame.add(backing)
@@ -314,7 +340,7 @@ export class ArtworkGallery {
   }
 
   private getDimensions(config: ArtworkConfig, aspectRatio: number): ArtworkDimensions {
-    const height = config.width / aspectRatio
+    const height = config.height ?? config.width / aspectRatio
     if (config.frameStyle === 'white-mat') {
       const edge = WHITE_MAT_WIDTH + FRAME_BORDER_WIDTH
       return { height, outerWidth: config.width + edge * 2, outerHeight: height + edge * 2 }

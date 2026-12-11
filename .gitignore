@@ -39,3 +39,9 @@ dist-ssr
 # 맥 / 윈도우 시스템 파일
 Thumbs.db
 ._*
+
+# Claude 작업용 시안·참고 파일 (커밋하지 않음)
+Claude outputs/
+
+# 벽에 거는 작은 사진: npm run dev / build 때 scripts/make-wall-photos.mjs가 자동으로 만듦
+public/images/artworks/room-*/wall/

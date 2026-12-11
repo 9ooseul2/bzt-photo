@@ -7,7 +7,6 @@ import {
   MeshBasicMaterial,
   MeshStandardMaterial,
   PlaneGeometry,
-  PointLight,
   Shape,
   ShapeGeometry,
   SRGBColorSpace,
@@ -87,7 +86,8 @@ export function createPortalVisual(config: PortalConfig): PortalVisual {
 
   const straightHeight = PORTAL_HEIGHT - PORTAL_WIDTH / 2
   const frameRadius = PORTAL_WIDTH / 2 - PORTAL_FRAME_WIDTH / 2
-  const frameMaterial = new MeshStandardMaterial({ color: '#9a795d', roughness: 0.78, metalness: 0 })
+  // 문틀은 색을 넣지 않고 짙은 회색 (4관 개편 결정)
+  const frameMaterial = new MeshStandardMaterial({ color: '#4a4b4d', roughness: 0.7, metalness: 0 })
   const pillarGeometry = new BoxGeometry(PORTAL_FRAME_WIDTH, straightHeight, PORTAL_FRAME_THICKNESS)
   const leftPillar = new Mesh(pillarGeometry, frameMaterial)
   const rightPillar = leftPillar.clone()
@@ -109,11 +109,11 @@ export function createPortalVisual(config: PortalConfig): PortalVisual {
   }
 
   const portalTexture = createPortalTexture()
+  // 문 안쪽은 검정: 다른 공간으로 넘어가는 입구라는 표시 (벽이 비치지 않게 불투명)
   const portalMaterial = new MeshBasicMaterial({
     map: portalTexture,
-    transparent: true,
+    transparent: false,
     opacity: PORTAL_BASE_OPACITY,
-    depthWrite: false,
   })
   const portalSurface = new Mesh(createArchShapeGeometry(), portalMaterial)
   portalSurface.name = `${config.id}:light`
@@ -125,10 +125,7 @@ export function createPortalVisual(config: PortalConfig): PortalVisual {
   label.position.set(0, PORTAL_LABEL_HEIGHT, PORTAL_FRAME_THICKNESS / 2 + 0.016)
   label.renderOrder = 2
 
-  const floorLight = new PointLight('#ffe0af', 0.28, 3.1)
-  floorLight.position.set(0, 0.45, 0.9)
-  floorLight.castShadow = false
-  group.add(leftPillar, rightPillar, arch, portalSurface, label, floorLight)
+  group.add(leftPillar, rightPillar, arch, portalSurface, label)
   // Retained through materials, but naming the texture keeps resource ownership clear to future GLB work.
   group.userData.portalTextures = [portalTexture, labelTexture]
   return { group, label, labelBaseY: PORTAL_LABEL_HEIGHT, portalMaterial }
@@ -152,10 +149,11 @@ function createPortalTexture(): CanvasTexture {
   canvas.height = 1400
   const context = canvas.getContext('2d')
   if (context) {
-    const gradient = context.createRadialGradient(512, 660, 80, 512, 660, 700)
-    gradient.addColorStop(0, '#fff9e9')
-    gradient.addColorStop(0.48, '#fff3d6')
-    gradient.addColorStop(1, '#ead9bc')
+    // 가운데가 아주 조금 밝은 검정: 안쪽으로 깊이 이어지는 통로처럼 보이게
+    const gradient = context.createRadialGradient(512, 900, 60, 512, 760, 760)
+    gradient.addColorStop(0, '#1c1c1e')
+    gradient.addColorStop(0.55, '#0b0b0c')
+    gradient.addColorStop(1, '#000000')
     context.fillStyle = gradient
     context.fillRect(0, 0, canvas.width, canvas.height)
   }

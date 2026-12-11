@@ -27,6 +27,11 @@ export interface PhotoStage {
   frog: Object3D
   /** 카메라가 뚫고 지나가면 안 되는 벽들 */
   occluders: readonly Object3D[]
+  /**
+   * 찍는 순간에만 깨북이를 세울 자리 (평면도 좌표). 확대 화면에서 다른 사진으로 넘긴 뒤 📷을 누르면
+   * 깨북이가 그 사진 앞에 없으므로, 사진 앞 자리에 잠깐 세워 함께 찍고 바로 원래 자리로 돌려놓는다.
+   */
+  frogStand?: { x: number; z: number }
 }
 
 export interface PhotoArtworkTarget {
@@ -56,7 +61,7 @@ export function captureFreePhoto(stage: PhotoStage): HTMLCanvasElement {
 /** 작품 창의 "인증샷 남기기": 고른 작품을 정면에서, 깨북이와 함께 찍는다 */
 export function captureArtworkPhoto(stage: PhotoStage, artwork: PhotoArtworkTarget): HTMLCanvasElement {
   const config = PHOTO_CAMERA.artwork
-  const frog = stage.frog.position
+  const frog = stage.frogStand ?? stage.frog.position
   const normal = new Vector3(artwork.normal.x, 0, artwork.normal.z).normalize()
   const side = new Vector3(-normal.z, 0, normal.x)
   // 깨북이가 작품에서 얼마나 앞(along), 옆(lateral)에 서 있는지
@@ -65,12 +70,18 @@ export function captureArtworkPhoto(stage: PhotoStage, artwork: PhotoArtworkTarg
   const lateral = offset.dot(side)
   // 작품은 가운데 근처, 깨북이도 너무 한쪽으로 치우치지 않도록 옆으로 30%만 따라간다
   const base = artwork.center.clone().addScaledVector(side, lateral * 0.3)
-  const start = base.clone().addScaledVector(normal, along).setY(config.height)
+  // 모자이크 윗줄처럼 높이 걸린 사진은 카메라를 그만큼 올리고 위를 보게 해서 사진이 잘리지 않게 한다
+  const raise = Math.max(0, artwork.center.y - 2.65)
+  const height = config.height + raise * 0.35
+  const lookY = Math.min(2.5, Math.max(config.lookY, (0.6 + artwork.center.y) / 2))
+  // 위아래로 깨북이와 사진이 함께 들어오도록 화각도 조금 넓힌다
+  const baseFov = Math.min(PHOTO_CAMERA.maxFov, config.fov + raise * 9)
+  const start = base.clone().addScaledVector(normal, along).setY(height)
   const distance = limitByWalls(stage, start, normal, config.distance)
-  const camera = createCamera(widenedFov(config.fov, along + config.distance, along + distance))
+  const camera = createCamera(widenedFov(baseFov, along + config.distance, along + distance))
   camera.position.copy(start).addScaledVector(normal, distance)
   const look = base.clone().addScaledVector(normal, along * 0.45)
-  camera.lookAt(look.x, config.lookY, look.z)
+  camera.lookAt(look.x, lookY, look.z)
   return renderSquare(stage, camera)
 }
 
@@ -105,6 +116,8 @@ function renderSquare(stage: PhotoStage, camera: PerspectiveCamera): HTMLCanvasE
   const previousSize = renderer.getSize(new Vector2())
   const previousRatio = renderer.getPixelRatio()
   const previousRotation = frog.rotation.y
+  const previousPosition = frog.position.clone()
+  if (stage.frogStand) frog.position.set(stage.frogStand.x, previousPosition.y, stage.frogStand.z)
   frog.rotation.y = Math.atan2(camera.position.x - frog.position.x, camera.position.z - frog.position.z)
   frog.updateMatrixWorld(true)
 
@@ -117,6 +130,7 @@ function renderSquare(stage: PhotoStage, camera: PerspectiveCamera): HTMLCanvasE
     renderer.render(stage.scene, camera)
     output.getContext('2d')?.drawImage(renderer.domElement, 0, 0, size, size)
   } finally {
+    frog.position.copy(previousPosition)
     frog.rotation.y = previousRotation
     frog.updateMatrixWorld(true)
     renderer.setPixelRatio(previousRatio)

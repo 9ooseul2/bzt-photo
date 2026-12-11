@@ -70,6 +70,7 @@ npm run build
 
 - 3D 파일(`.glb`, `.blend`)은 두 사람이 동시에 수정하면 합칠 수 없으므로, 작업 전에 미리 공유합니다.
 - 작품 사진은 긴 변 2048~2560px 정도로 줄여서 올립니다 (로딩 속도).
+- 전시 사진은 원본만 `public/images/artworks/room-N/`에 넣으면 됩니다. `npm run dev`·`npm run build` 때 벽에 거는 작은 사진(`room-N/wall/`, 긴 변 1024px)이 자동으로 만들어져 휴대폰 데이터를 약 1/3로 줄이고, 원본은 확대 화면에서만 받습니다. (`wall` 폴더는 자동으로 만들어지므로 git에 올리지 않습니다. 처음 한 번 `npm install` 필요)
 - `public` 폴더 파일을 코드에서 불러올 때는 아래 [Deploy & asset paths](#deploy--asset-paths)를 참고합니다.
 
 ## Structure
@@ -82,12 +83,14 @@ npm run build
 - `public/models`, `public/textures`, `public/images`: 정적 에셋
 - `templates`: 재사용할 전시실 설정
 
-## Sample gallery configuration
+## Gallery configuration (4관)
 
-`src/scenes/exhibition/sampleExhibitionConfig.ts`에서 전시실 전체 폭·깊이·기본 벽 높이,
-출입구, 외벽과 내부 가벽 목록을 수정할 수 있습니다. 내부 가벽은 `id`, `position`,
-`length`, `height`, `rotationY`, `artworkSides`로 정의합니다. 각 내부 가벽은 양면 작품
-앵커를 생성하며, 실제 작품은 아직 추가하지 않습니다.
+전시실은 1관~4관 + 영상관이며 `src/rooms/roomRegistry.ts`에 등록합니다. 관마다
+`src/rooms/roomN/roomNConfig.ts`(크기·벽·가벽·문)와 `roomNContent.ts`(사진 배치)로 나뉘고,
+파트별 바닥·조명 색은 `src/rooms/shared/partStyles.ts`에서 함께 바꿉니다.
+벽은 `id`, `position`, `length`, `height`, `rotationY`, `artworkSides`로 정의하며,
+사진을 걸 면은 `artworkSides`로 정합니다. 사진 위치는 `src/rooms/shared/photoLayout.ts`의
+`photoRow`(낱장) · `photoGrid`(바둑판)로 평면도 좌표를 그대로 적습니다.
 
 `ExhibitionRoom`은 이 설정값으로 바닥·외벽·가벽·출입구와 별도로 미래 이동 기능용
 `navigation` 데이터를 함께 재생성합니다. 여기에는 방 경계(`walkableBounds`)와 내부 벽
