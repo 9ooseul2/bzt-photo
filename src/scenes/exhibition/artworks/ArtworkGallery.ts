@@ -1,6 +1,7 @@
 import {
   BoxGeometry,
   CanvasTexture,
+  DataTexture,
   Group,
   Mesh,
   MeshStandardMaterial,
@@ -55,6 +56,13 @@ interface ArtworkDimensions {
  * Renders independent artworks directly into the scene so camera wall
  * occlusion remains based solely on the room's structural meshes.
  */
+/** 간접광을 줄일 때 쓰는 1×1 검정 그림 (여러 사진이 같이 씀) */
+const DIM_AO = (() => {
+  const texture = new DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1)
+  texture.needsUpdate = true
+  return texture
+})()
+
 export class ArtworkGallery {
   readonly group = new Group()
   private disposed = false
@@ -225,13 +233,29 @@ export class ArtworkGallery {
       roughness: 0.88,
       metalness: 0,
     })
+    if (config.ambientLight !== undefined) {
+      // 은은한 빛(간접광)만 줄이고 스포트 조명은 그대로 받게 한다
+      photoMaterial.aoMap = DIM_AO
+      photoMaterial.aoMapIntensity = 1 - config.ambientLight
+    }
     const photo = new Mesh(new PlaneGeometry(config.width, height), photoMaterial)
     photo.name = `${config.id}:photo`
     // 액자 없음('none')은 벽에 사진만 붙인 모습: 벽에서 1.2cm만 띄운다
     photo.position.z = config.frameStyle === 'none' ? -FRAME_THICKNESS / 2 + PRINT_THICKNESS + 0.002 : FRAME_THICKNESS / 2 + 0.002
     photo.castShadow = false
     photo.receiveShadow = true
-    visual.add(photo, this.createFrame(config.frameStyle, config.width, height))
+    const frame = this.createFrame(config.frameStyle, config.width, height)
+    if (config.ambientLight !== undefined) {
+      // 어두운 방에서는 사진 뒤 얇은 판도 어둡게: 밝은 판 옆면이 흰 테두리처럼 보이지 않게
+      frame.traverse((object) => {
+        if (!(object instanceof Mesh)) return
+        const material = object.material as MeshStandardMaterial
+        material.color.set('#2c2c2e')
+        material.aoMap = DIM_AO
+        material.aoMapIntensity = 1 - config.ambientLight!
+      })
+    }
+    visual.add(photo, frame)
     return visual
   }
 

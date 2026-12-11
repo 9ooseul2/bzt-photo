@@ -119,6 +119,8 @@ button {
 
 .scene-canvas canvas {
   display: block;
+  /* 전시장 위에서 끌기·두 손가락 동작은 페이지 확대·이동이 아니라 시점·카메라 조작으로만 쓴다 */
+  touch-action: none;
 }
 
 .entry-screen,
@@ -578,7 +580,8 @@ button {
 .customizer-settings { display:grid; gap:1rem; padding:1rem; border:1px solid var(--brand-line); border-radius:.75rem; background:var(--surface); }
 .customizer-settings__title { display:block; margin:0 0 .55rem; color:var(--ink-muted); font-size:.76rem; font-weight:700; letter-spacing:.1em; }
 .customizer-nickname[hidden] { display:none; }
-.customizer-nickname__input { width:100%; border:1px solid var(--brand-line); border-radius:.45rem; outline:none; padding:.7rem .85rem; background:var(--surface); color:var(--brand-ink); font:inherit; font-size:.95rem; transition:border-color 160ms ease, box-shadow 160ms ease; }
+/* 글자가 16px보다 작으면 iPhone(Safari·Chrome)이 입력칸을 누를 때 화면을 확대한 채로 남겨 둔다 → 16px */
+.customizer-nickname__input { width:100%; border:1px solid var(--brand-line); border-radius:.45rem; outline:none; padding:.7rem .85rem; background:var(--surface); color:var(--brand-ink); font:inherit; font-size:16px; transition:border-color 160ms ease, box-shadow 160ms ease; }
 .customizer-nickname__input::placeholder { color:var(--ink-muted); }
 .customizer-nickname__input:focus { border-color:var(--brand-deep); box-shadow:0 0 0 3px color-mix(in srgb, var(--brand-deep) 28%, transparent); }
 .customizer-nickname__hint { margin:.35rem 0 0; color:var(--ink-muted); font-size:.72rem; }

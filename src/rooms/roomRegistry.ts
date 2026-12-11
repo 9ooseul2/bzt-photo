@@ -1,4 +1,4 @@
-import { ROOM_1_CONFIG, ROOM_1_PORTALS } from './room1/room1Config.ts'
+import { ROOM_1_CAVE, ROOM_1_CONFIG, ROOM_1_PORTALS } from './room1/room1Config.ts'
 import { ROOM_1_ARTWORKS } from './room1/room1Content.ts'
 import { ROOM_2_CONFIG, ROOM_2_PORTALS } from './room2/room2Config.ts'
 import { ROOM_2_ARTWORKS } from './room2/room2Content.ts'
@@ -22,6 +22,7 @@ const ROOM_1: ExhibitionRoomDefinition = {
   config: ROOM_1_CONFIG,
   portals: ROOM_1_PORTALS,
   artworks: ROOM_1_ARTWORKS,
+  cave: ROOM_1_CAVE,
   intros: [],
   appearance: PART_1_APPEARANCE,
   lighting: PART_1_LIGHTING,

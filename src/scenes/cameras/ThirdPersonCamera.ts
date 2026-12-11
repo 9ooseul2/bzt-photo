@@ -38,6 +38,13 @@ export class ThirdPersonCamera {
   private autoSwingSearchCooldown = 0
   /** Remaining angle (radians, signed) the auto-swing still wants to turn. */
   private autoSwingRemaining = 0
+  private autoSwingSuppressed = false
+  /**
+   * 방문자가 직접 시점을 돌리면, 캐릭터가 다시 걸어갈 때까지 카메라가 스스로 돌지 않는다.
+   * (멈춰 서서 둘러보는 중에 캐릭터 뒤로 되돌아가 버리지 않게)
+   */
+  private manualViewLocked = false
+  private readonly manualViewAnchor = new Vector3()
   private lastAutoSwingSign = 0
 
   constructor(config: ThirdPersonCameraConfig = VISITOR_CAMERA_CONFIG) {
@@ -56,6 +63,8 @@ export class ThirdPersonCamera {
     this.guidedRotationRemaining = 0
     this.manualRotationHold = this.config.autoSwingDelayAfterManual
     this.autoSwingRemaining = 0
+    this.manualViewLocked = true
+    this.manualViewAnchor.copy(this.target)
     this.targetAzimuth -= deltaX * this.config.rotationSensitivity
     this.targetPitch = Math.min(
       this.config.maximumPitch,
@@ -84,6 +93,16 @@ export class ThirdPersonCamera {
     this.targetAzimuth = Math.atan2(-directionX, -directionZ)
     this.guidedRotationRemaining = durationSeconds
     this.autoSwingRemaining = 0
+    // 사진 앞으로 안내한 시점도 걸어가기 전까지 유지
+    this.manualViewLocked = true
+    this.manualViewAnchor.copy(focusTarget)
+    this.manualViewAnchor.y += this.config.focusHeightOffset
+  }
+
+  /** 작은 방(마술쇼 동굴) 안에서는 카메라가 스스로 돌지 않게 한다. 보는 방향은 방문자가 정한다. */
+  setAutoSwingSuppressed(suppressed: boolean): void {
+    this.autoSwingSuppressed = suppressed
+    if (suppressed) this.autoSwingRemaining = 0
   }
 
   update(
@@ -96,6 +115,9 @@ export class ThirdPersonCamera {
 
     this.target.copy(focusTarget)
     this.target.y += this.config.focusHeightOffset
+
+    // 직접 돌린 시점은 캐릭터가 0.6m 이상 걸어가면 풀린다 (그때부터 다시 벽을 피해 자동으로 돎)
+    if (this.manualViewLocked && this.target.distanceTo(this.manualViewAnchor) > 0.6) this.manualViewLocked = false
 
     this.updateAutoSwing(occluderList, cameraBounds, deltaSeconds)
 
@@ -154,7 +176,7 @@ export class ThirdPersonCamera {
     this.autoSwingSearchCooldown = Math.max(0, this.autoSwingSearchCooldown - deltaSeconds)
 
     const { autoSwing } = this.config
-    if (!autoSwing.enabled || this.manualRotationHold > 0 || this.guidedRotationRemaining > 0) {
+    if (!autoSwing.enabled || this.autoSwingSuppressed || this.manualViewLocked || this.manualRotationHold > 0 || this.guidedRotationRemaining > 0) {
       this.autoSwingRemaining = 0
       return
     }

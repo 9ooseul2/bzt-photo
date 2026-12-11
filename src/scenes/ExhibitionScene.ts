@@ -12,6 +12,7 @@ import {
   Vector2,
   Vector3,
   WebGLRenderer,
+  MeshStandardMaterial,
 } from 'three'
 import { VisitorCharacter } from '../characters/VisitorCharacter.ts'
 import { JumpButton } from '../controls/JumpButton.ts'
@@ -41,6 +42,8 @@ import type { RoomIntroConfig } from './exhibition/roomIntro/types.ts'
 import { getRoomPropNavigationObstacles, RoomProps } from './exhibition/props/RoomProps.ts'
 import { TrackLighting } from './exhibition/lighting/TrackLighting.ts'
 import { CinemaHall, getCinemaNavigationObstacles, type CinemaSeat } from './exhibition/cinema/CinemaHall.ts'
+import { CaveCorner, getCaveNavigationObstacles } from './exhibition/cave/CaveCorner.ts'
+import type { CameraBounds } from './exhibition/types.ts'
 import type { ExhibitionRoomDefinition, RoomLightingConfig } from '../rooms/types.ts'
 import { RoomNotice } from '../ui/RoomNotice.ts'
 import { SeatKeyHint } from '../ui/SeatKeyHint.ts'
@@ -128,6 +131,7 @@ export class ExhibitionScene {
   private readonly trackLighting: TrackLighting | undefined
   /** 영상관일 때만 있음 */
   private readonly cinema: CinemaHall | undefined
+  private readonly cave: CaveCorner | undefined
   private pendingSeat: PendingSeat | undefined
   /** 지금 앉아 있는 의자 */
   private seatedAt: CinemaSeat | undefined
@@ -181,8 +185,14 @@ export class ExhibitionScene {
       [
         ...getRoomPropNavigationObstacles(roomProps),
         ...(roomDefinition.cinema ? getCinemaNavigationObstacles(roomDefinition.cinema) : []),
+        ...(roomDefinition.cave ? getCaveNavigationObstacles(roomDefinition.cave) : []),
       ],
     )
+    // 마술쇼 동굴: 방(room.group) 안에 넣어서, 동굴 벽 뒤의 바닥·사진은 클릭되지 않게 한다
+    this.cave = roomDefinition.cave
+      ? new CaveCorner(roomDefinition.cave, (this.room.floor.mesh.material as MeshStandardMaterial).map ?? undefined)
+      : undefined
+    if (this.cave) this.room.group.add(this.cave.group)
     this.cinema = roomDefinition.cinema ? new CinemaHall(roomDefinition.cinema) : undefined
     this.frogVisual = createFrogVisitorModel(customization)
     this.character = new VisitorCharacter(
@@ -236,7 +246,7 @@ export class ExhibitionScene {
       this.renderer.capabilities.getMaxAnisotropy(),
     )
     this.roomProps = new RoomProps(roomProps, [...this.room.exteriorWalls, ...this.room.partitionWalls])
-    this.cameraOccluders = [...this.room.getCameraOccluders(), this.portals.group, this.roomProps.group]
+    this.cameraOccluders = [...this.room.getCameraOccluders(), this.portals.group, this.roomProps.group, ...(this.cave?.occluders ?? [])]
     this.trackLighting = roomDefinition.lighting?.trackLighting
       ? new TrackLighting(this.room.config, this.artworkGallery, this.roomIntroGallery)
       : undefined
@@ -257,7 +267,7 @@ export class ExhibitionScene {
     this.thirdPersonCamera.update(
       this.character.getCameraTarget(),
       this.cameraOccluders,
-      this.room.getCameraBounds(),
+      this.getCameraBounds(),
     )
     this.registerPointerControls()
     this.keyboardControls = new KeyboardMovementControls(this.movementInput, () => this.interactionEnabled, this.onSpaceKey)
@@ -306,6 +316,7 @@ export class ExhibitionScene {
     this.roomProps.dispose()
     this.trackLighting?.dispose()
     this.cinema?.dispose()
+    this.cave?.dispose()
     this.portals.dispose()
     this.minimap.dispose()
     this.renderer.dispose()
@@ -610,6 +621,15 @@ export class ExhibitionScene {
     this.setMovementDestination()
   }
 
+  /** 동굴 안에 있을 때는 카메라도 동굴 안에만 머문다 (입구 밖에서 들여다보는 화면이 되지 않게) */
+  private getCameraBounds(): CameraBounds {
+    const position = this.character.root.position
+    const caveBounds = this.cave?.getCameraBoundsAt(position.x, position.z)
+    // 동굴 안에서는 카메라가 벽을 피하려고 저절로 돌아가지 않게 (글을 보는 방향이 그대로 유지되도록)
+    this.thirdPersonCamera.setAutoSwingSuppressed(caveBounds !== undefined)
+    return caveBounds ?? this.room.getCameraBounds()
+  }
+
   private setMovementDestination(): void {
     const closestHit = this.raycaster.intersectObject(this.room.group, true)[0]
 
@@ -882,7 +902,7 @@ export class ExhibitionScene {
     this.thirdPersonCamera.update(
       this.character.getCameraTarget(),
       this.cameraOccluders,
-      this.room.getCameraBounds(),
+      this.getCameraBounds(),
       deltaSeconds,
     )
     this.thirdPersonCamera.camera.getWorldDirection(this.minimapCameraDirection)

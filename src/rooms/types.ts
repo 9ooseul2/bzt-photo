@@ -1,3 +1,4 @@
+import type { CaveConfig } from '../scenes/exhibition/cave/CaveCorner.ts'
 import type { ArtworkConfig } from '../scenes/exhibition/artworks/types.ts'
 import type { ExhibitionRoomConfig } from '../scenes/exhibition/types.ts'
 import type { RoomIntroConfig } from '../scenes/exhibition/roomIntro/types.ts'
@@ -47,4 +48,6 @@ export interface ExhibitionRoomDefinition {
   props?: readonly RoomPropConfig[]
   /** 영상관: 스크린과 의자 */
   cinema?: CinemaConfig
+  /** 마술쇼 동굴 같은 작은 안쪽 방 */
+  cave?: CaveConfig
 }
