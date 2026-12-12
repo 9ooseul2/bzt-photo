@@ -2,6 +2,7 @@ import type { ExhibitionRoomConfig, WallConfig } from '../../scenes/exhibition/t
 import type { PortalConfig } from '../../scenes/portals/types.ts'
 import type { CaveConfig } from '../../scenes/exhibition/cave/CaveCorner.ts'
 import { GALLERY_WALL_HEIGHT, GALLERY_WALL_THICKNESS } from '../shared/partStyles.ts'
+import type { FloorMarkSpot } from '../../scenes/exhibition/floorMarks.ts'
 
 /**
  * 1관 · 나 (16 × 12m, 사진 13장) — 파트1
@@ -98,3 +99,11 @@ export const ROOM_1_CAVE: CaveConfig = {
     ],
   },
 }
+
+/** 바닥 '>' 안내 표시: 길이 꺾여서 헷갈리는 곳에만 (toward = 가리키는 쪽) */
+export const ROOM_1_FLOOR_MARKS: readonly FloorMarkSpot[] = [
+  // 북쪽 끝: 가벽 너머 오른쪽(초고클럽)으로
+  { x: -3.4, z: -3.9, toward: { x: 1, z: -4.2 } },
+  // 동쪽 칸: 아래쪽 마술쇼 동굴 입구로
+  { x: 2.8, z: -1.9, toward: { x: 2.8, z: 1.5 } },
+]

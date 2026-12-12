@@ -15,6 +15,7 @@ import {
   MeshStandardMaterial,
 } from 'three'
 import { VisitorCharacter } from '../characters/VisitorCharacter.ts'
+import { CloseCameraFade } from '../characters/CloseCameraFade.ts'
 import { JumpButton } from '../controls/JumpButton.ts'
 import { KeyboardMovementControls } from '../controls/KeyboardMovementControls.ts'
 import { MovementInput } from '../controls/MovementInput.ts'
@@ -43,6 +44,7 @@ import { getRoomPropNavigationObstacles, RoomProps } from './exhibition/props/Ro
 import { TrackLighting } from './exhibition/lighting/TrackLighting.ts'
 import { CinemaHall, getCinemaNavigationObstacles, type CinemaSeat } from './exhibition/cinema/CinemaHall.ts'
 import { CaveCorner, getCaveNavigationObstacles } from './exhibition/cave/CaveCorner.ts'
+import { FloorMarks } from './exhibition/floorMarks.ts'
 import type { CameraBounds } from './exhibition/types.ts'
 import type { ExhibitionRoomDefinition, RoomLightingConfig } from '../rooms/types.ts'
 import { RoomNotice } from '../ui/RoomNotice.ts'
@@ -95,6 +97,8 @@ export class ExhibitionScene {
   private readonly artworkGallery: ArtworkGallery
   private readonly canvas: HTMLCanvasElement
   private readonly character: VisitorCharacter
+  /** 카메라가 바짝 붙으면 깨북이를 반투명하게 */
+  private readonly closeCameraFade: CloseCameraFade
   private readonly clock = new Clock()
   private readonly container: HTMLElement
   private readonly destinationMarker: DestinationMarker
@@ -132,6 +136,7 @@ export class ExhibitionScene {
   /** 영상관일 때만 있음 */
   private readonly cinema: CinemaHall | undefined
   private readonly cave: CaveCorner | undefined
+  private readonly floorMarks: FloorMarks
   private pendingSeat: PendingSeat | undefined
   /** 지금 앉아 있는 의자 */
   private seatedAt: CinemaSeat | undefined
@@ -193,6 +198,9 @@ export class ExhibitionScene {
       ? new CaveCorner(roomDefinition.cave, (this.room.floor.mesh.material as MeshStandardMaterial).map ?? undefined)
       : undefined
     if (this.cave) this.room.group.add(this.cave.group)
+    // 바닥 '>' 안내 표시
+    this.floorMarks = new FloorMarks(roomDefinition.floorMarks ?? [])
+    this.room.group.add(this.floorMarks.group)
     this.cinema = roomDefinition.cinema ? new CinemaHall(roomDefinition.cinema) : undefined
     this.frogVisual = createFrogVisitorModel(customization)
     this.character = new VisitorCharacter(
@@ -205,6 +213,7 @@ export class ExhibitionScene {
       emoteHeight: FROG_VISITOR_CONFIG.emoteHeight,
     })
     this.character.body.add(this.overheadDisplay.group)
+    this.closeCameraFade = new CloseCameraFade(this.character.root)
     this.pathfinder = new GridPathfinder(this.room.navigation, this.character.collisionRadius)
     this.character.setCollisionCheck((point) => this.pathfinder.canStandAt(point))
     this.destinationMarker = new DestinationMarker()
@@ -317,6 +326,7 @@ export class ExhibitionScene {
     this.trackLighting?.dispose()
     this.cinema?.dispose()
     this.cave?.dispose()
+    this.floorMarks.dispose()
     this.portals.dispose()
     this.minimap.dispose()
     this.renderer.dispose()
@@ -375,6 +385,7 @@ export class ExhibitionScene {
    */
   capturePhoto(artworkId?: string): HTMLCanvasElement | undefined {
     if (this.cinema) return undefined
+    this.closeCameraFade.reset()
     const stage: PhotoStage = {
       renderer: this.renderer,
       scene: this.scene,
@@ -905,6 +916,7 @@ export class ExhibitionScene {
       this.getCameraBounds(),
       deltaSeconds,
     )
+    this.closeCameraFade.update(this.thirdPersonCamera.currentDistance)
     this.thirdPersonCamera.camera.getWorldDirection(this.minimapCameraDirection)
     this.minimap.update({
       cameraDirection: this.minimapCameraDirection,

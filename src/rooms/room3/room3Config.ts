@@ -1,6 +1,7 @@
 import type { ExhibitionRoomConfig, WallConfig } from '../../scenes/exhibition/types.ts'
 import type { PortalConfig } from '../../scenes/portals/types.ts'
 import { GALLERY_WALL_HEIGHT, GALLERY_WALL_THICKNESS } from '../shared/partStyles.ts'
+import type { FloorMarkSpot } from '../../scenes/exhibition/floorMarks.ts'
 
 /**
  * 3관 · 곁의 사람들 (18 × 16m, 사진 23장) — 파트2
@@ -45,4 +46,12 @@ export const ROOM_3_PORTALS: readonly PortalConfig[] = [
   // 남쪽 벽 서쪽 통로 x = -6(2관에서), 북쪽 벽 동쪽 통로 x = 6(4관으로)
   { id: 'to-room-2', wallId: WALL_SOUTH.id, offsetX: -6, label: '2관 · 한 사람', action: 'go-to-room', targetRoomId: 'room-2' },
   { id: 'to-room-4', wallId: WALL_NORTH.id, offsetX: 6, label: '4관 · 세계', action: 'go-to-room', targetRoomId: 'room-4' },
+]
+
+/** 바닥 '>' 안내 표시: 길이 꺾여서 헷갈리는 곳에만 (toward = 가리키는 쪽) */
+export const ROOM_3_FLOOR_MARKS: readonly FloorMarkSpot[] = [
+  // 서쪽 통로 위쪽 끝: 가운데 통로로
+  { x: -6, z: -4.2, toward: { x: -1.5, z: -6.2 } },
+  // 가운데 통로 아래쪽 끝: 동쪽 통로로
+  { x: 0, z: 4.2, toward: { x: 4.5, z: 6.2 } },
 ]

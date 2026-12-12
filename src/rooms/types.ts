@@ -1,3 +1,4 @@
+import type { FloorMarkSpot } from '../scenes/exhibition/floorMarks.ts'
 import type { CaveConfig } from '../scenes/exhibition/cave/CaveCorner.ts'
 import type { ArtworkConfig } from '../scenes/exhibition/artworks/types.ts'
 import type { ExhibitionRoomConfig } from '../scenes/exhibition/types.ts'
@@ -50,4 +51,6 @@ export interface ExhibitionRoomDefinition {
   cinema?: CinemaConfig
   /** 마술쇼 동굴 같은 작은 안쪽 방 */
   cave?: CaveConfig
+  /** 바닥 '>' 안내 표시 위치 */
+  floorMarks?: readonly FloorMarkSpot[]
 }

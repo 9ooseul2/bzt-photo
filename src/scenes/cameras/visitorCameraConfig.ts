@@ -27,7 +27,15 @@ export interface ThirdPersonCameraConfig {
   nearClip: number
   /** Initial camera-to-focus distance in metres. */
   distance: number
+  /** 위아래 화각(도). 가로로 넓은 화면(데스크톱)은 이 값을 그대로 쓴다. */
   fieldOfView: number
+  /**
+   * 좌우로 최소한 이만큼(도)은 보이게 한다. 세로로 긴 휴대폰에서 위아래 화각만 고정하면
+   * 좌우가 너무 좁아져 벽이 코앞처럼 보이므로, 이 값을 맞추도록 위아래 화각을 넓힌다.
+   */
+  minimumHorizontalFieldOfView: number
+  /** 위아래 화각의 상한(도). 너무 넓어져 가장자리가 늘어나 보이지 않게 막는다. */
+  maximumFieldOfView: number
   /** Raises the camera's look target above the character head for artwork-first framing. */
   focusHeightOffset: number
   initialAzimuth: number
@@ -44,6 +52,8 @@ export interface ThirdPersonCameraConfig {
   occlusionPadding: number
   /** Fixed vertical placement of the camera around the tracked character. */
   orbitElevation: number
+  /** 작은 방(마술쇼 동굴)처럼 천장이 낮은 곳에서 쓰는 카메라 높이 각도. */
+  smallRoomOrbitElevation: number
   cameraDistanceSmoothing: number
   rotationSensitivity: number
   rotationSmoothing: number
@@ -75,10 +85,12 @@ export const VISITOR_CAMERA_CONFIG: ThirdPersonCameraConfig = {
     speed: (95 * Math.PI) / 180,
     searchInterval: 0.12,
   },
-  collisionRadius: 0.2,
+  collisionRadius: 0.25,
   nearClip: 0.05,
   distance: 4.5,
-  fieldOfView: 52,
+  fieldOfView: 56,
+  minimumHorizontalFieldOfView: 32,
+  maximumFieldOfView: 80,
   focusHeightOffset: 0.8,
   initialAzimuth: 0,
   initialPitch: (-12 * Math.PI) / 180,
@@ -88,7 +100,8 @@ export const VISITOR_CAMERA_CONFIG: ThirdPersonCameraConfig = {
   minimumPitch: (-25 * Math.PI) / 180,
   minimumZoomDistance: 3,
   occlusionPadding: 0.22,
-  orbitElevation: (12 * Math.PI) / 180,
+  orbitElevation: (15 * Math.PI) / 180,
+  smallRoomOrbitElevation: (12 * Math.PI) / 180,
   cameraDistanceSmoothing: 12,
   rotationSensitivity: 0.0044,
   rotationSmoothing: 14,

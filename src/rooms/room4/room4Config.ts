@@ -1,6 +1,7 @@
 import type { ExhibitionRoomConfig, WallConfig } from '../../scenes/exhibition/types.ts'
 import type { PortalConfig } from '../../scenes/portals/types.ts'
 import { GALLERY_WALL_HEIGHT, GALLERY_WALL_THICKNESS } from '../shared/partStyles.ts'
+import type { FloorMarkSpot } from '../../scenes/exhibition/floorMarks.ts'
 
 /**
  * 4관 · 세계 (26 × 22m, 사진 70장) — 파트2, 가장 넓은 방
@@ -54,4 +55,14 @@ export const ROOM_4_PORTALS: readonly PortalConfig[] = [
   // 남쪽 벽 동쪽 x = 10 (3관에서). 광장 동쪽 벽, 콜라주 옆 z = 3.2: 방명록 (세로 벽은 offsetX가 +일수록 북쪽)
   { id: 'to-room-3', wallId: WALL_SOUTH.id, offsetX: 10, label: '3관 · 곁의 사람들', action: 'go-to-room', targetRoomId: 'room-3' },
   { id: 'to-guestbook', wallId: WALL_EAST.id, offsetX: -3.2, label: '방명록 남기기', action: 'enter-guestbook' },
+]
+
+/** 바닥 '>' 안내 표시: 길이 꺾여서 헷갈리는 곳에만 (toward = 가리키는 쪽) */
+export const ROOM_4_FLOOR_MARKS: readonly FloorMarkSpot[] = [
+  // 입구 바로 앞: 왼쪽 긴 복도로 (오른쪽은 막다른 길)
+  { x: 7.8, z: 8.5, toward: { x: 4, z: 8.5 } },
+  // 남쪽 복도 서쪽 끝: 위쪽 복도로
+  { x: -9.2, z: 8.5, toward: { x: -10.8, z: 5 } },
+  // 서쪽 복도 끝: 광장으로
+  { x: -10.5, z: -6.5, toward: { x: -6, z: -8.4 } },
 ]

@@ -1,4 +1,4 @@
-import { PerspectiveCamera, Raycaster, Vector3, type Object3D } from 'three'
+import { MathUtils, PerspectiveCamera, Raycaster, Vector3, type Object3D } from 'three'
 import type { CameraBounds } from '../exhibition/types.ts'
 import { VISITOR_CAMERA_CONFIG, type ThirdPersonCameraConfig } from './visitorCameraConfig.ts'
 
@@ -46,6 +46,8 @@ export class ThirdPersonCamera {
   private manualViewLocked = false
   private readonly manualViewAnchor = new Vector3()
   private lastAutoSwingSign = 0
+  /** 마지막으로 화각을 맞춘 화면 비율 (비율이 바뀔 때만 다시 계산) */
+  private fittedAspect = 0
 
   constructor(config: ThirdPersonCameraConfig = VISITOR_CAMERA_CONFIG) {
     this.config = config
@@ -57,6 +59,25 @@ export class ThirdPersonCamera {
     this.zoomDistance = config.distance
     this.appliedDistance = config.distance
     this.camera = new PerspectiveCamera(config.fieldOfView, 1, config.nearClip, 100)
+  }
+
+  /**
+   * 화면 비율에 맞춰 화각을 정한다. 데스크톱은 fieldOfView 그대로,
+   * 세로로 긴 휴대폰은 좌우가 minimumHorizontalFieldOfView 이상 보이도록 위아래 화각을 넓힌다.
+   */
+  private fitFieldOfView(): void {
+    const aspect = this.camera.aspect
+    if (aspect === this.fittedAspect) return
+    this.fittedAspect = aspect
+    const halfHorizontal = MathUtils.degToRad(this.config.minimumHorizontalFieldOfView / 2)
+    const neededVertical = MathUtils.radToDeg(2 * Math.atan(Math.tan(halfHorizontal) / Math.max(aspect, 0.01)))
+    this.camera.fov = Math.min(this.config.maximumFieldOfView, Math.max(this.config.fieldOfView, neededVertical))
+    this.camera.updateProjectionMatrix()
+  }
+
+  /** 지금 카메라와 캐릭터(시선 기준점) 사이 거리(m). 벽 때문에 당겨지면 줄어든다. */
+  get currentDistance(): number {
+    return this.appliedDistance
   }
 
   rotate(deltaX: number, deltaY: number): void {
@@ -112,6 +133,7 @@ export class ThirdPersonCamera {
     deltaSeconds = 1 / 60,
   ): void {
     const occluderList = occluders as Object3D[]
+    this.fitFieldOfView()
 
     this.target.copy(focusTarget)
     this.target.y += this.config.focusHeightOffset
@@ -234,7 +256,8 @@ export class ThirdPersonCamera {
 
   /** Unit vector from the focus point toward the camera for a given orbit azimuth. */
   private setOrbitDirection(azimuth: number, out: Vector3): Vector3 {
-    const elevation = this.config.orbitElevation
+    // 동굴처럼 작은 방(자동 회전을 끈 곳)에서는 카메라를 낮게 둬서 낮은 천장에 걸리지 않게 한다
+    const elevation = this.autoSwingSuppressed ? this.config.smallRoomOrbitElevation : this.config.orbitElevation
     return out.set(
       Math.sin(azimuth) * Math.cos(elevation),
       Math.sin(elevation),

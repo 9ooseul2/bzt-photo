@@ -1,10 +1,10 @@
-import { ROOM_1_CAVE, ROOM_1_CONFIG, ROOM_1_PORTALS } from './room1/room1Config.ts'
+import { ROOM_1_CAVE, ROOM_1_CONFIG, ROOM_1_FLOOR_MARKS, ROOM_1_PORTALS } from './room1/room1Config.ts'
 import { ROOM_1_ARTWORKS } from './room1/room1Content.ts'
-import { ROOM_2_CONFIG, ROOM_2_PORTALS } from './room2/room2Config.ts'
+import { ROOM_2_CONFIG, ROOM_2_FLOOR_MARKS, ROOM_2_PORTALS } from './room2/room2Config.ts'
 import { ROOM_2_ARTWORKS } from './room2/room2Content.ts'
-import { ROOM_3_CONFIG, ROOM_3_PORTALS } from './room3/room3Config.ts'
+import { ROOM_3_CONFIG, ROOM_3_FLOOR_MARKS, ROOM_3_PORTALS } from './room3/room3Config.ts'
 import { ROOM_3_ARTWORKS } from './room3/room3Content.ts'
-import { ROOM_4_CONFIG, ROOM_4_PORTALS } from './room4/room4Config.ts'
+import { ROOM_4_CONFIG, ROOM_4_FLOOR_MARKS, ROOM_4_PORTALS } from './room4/room4Config.ts'
 import { ROOM_4_ARTWORKS } from './room4/room4Content.ts'
 import { PART_1_APPEARANCE, PART_1_LIGHTING, PART_2_APPEARANCE, PART_2_LIGHTING } from './shared/partStyles.ts'
 import type { ExhibitionRoomDefinition } from './types.ts'
@@ -21,6 +21,7 @@ const ROOM_1: ExhibitionRoomDefinition = {
   displayName: '1관 · 나',
   config: ROOM_1_CONFIG,
   portals: ROOM_1_PORTALS,
+  floorMarks: ROOM_1_FLOOR_MARKS,
   artworks: ROOM_1_ARTWORKS,
   cave: ROOM_1_CAVE,
   intros: [],
@@ -33,6 +34,7 @@ const ROOM_2: ExhibitionRoomDefinition = {
   displayName: '2관 · 한 사람',
   config: ROOM_2_CONFIG,
   portals: ROOM_2_PORTALS,
+  floorMarks: ROOM_2_FLOOR_MARKS,
   artworks: ROOM_2_ARTWORKS,
   intros: [],
   appearance: PART_1_APPEARANCE,
@@ -44,6 +46,7 @@ const ROOM_3: ExhibitionRoomDefinition = {
   displayName: '3관 · 곁의 사람들',
   config: ROOM_3_CONFIG,
   portals: ROOM_3_PORTALS,
+  floorMarks: ROOM_3_FLOOR_MARKS,
   artworks: ROOM_3_ARTWORKS,
   intros: [],
   appearance: PART_2_APPEARANCE,
@@ -55,6 +58,7 @@ const ROOM_4: ExhibitionRoomDefinition = {
   displayName: '4관 · 세계',
   config: ROOM_4_CONFIG,
   portals: ROOM_4_PORTALS,
+  floorMarks: ROOM_4_FLOOR_MARKS,
   artworks: ROOM_4_ARTWORKS,
   intros: [],
   appearance: PART_2_APPEARANCE,
