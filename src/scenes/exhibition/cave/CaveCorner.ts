@@ -4,6 +4,7 @@ import {
   CylinderGeometry,
   DataTexture,
   DoubleSide,
+  Float32BufferAttribute,
   ExtrudeGeometry,
   Group,
   Mesh,
@@ -11,16 +12,17 @@ import {
   PlaneGeometry,
   RepeatWrapping,
   Shape,
+  ShapeGeometry,
   SpotLight,
   SRGBColorSpace,
-  type BufferGeometry,
+  BufferGeometry,
+  Vector3,
   type Material,
   type Texture,
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { AdditionalNavigationObstacle } from '../createNavigationLayout.ts'
 import type { CameraBounds } from '../types.ts'
-import { drawCard } from './cardArt.ts'
 
 /**
  * 마술쇼 "동굴" 코너 설정. 방 구석에 붙여 짓는 작은 방이다.
@@ -59,7 +61,10 @@ const FONT = "Pretendard, 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif"
 const WALL_T = 0.2
 /** 원래 있던 벽 안으로 새 벽·지붕을 살짝 밀어 넣어 틈이 안 보이게 */
 const TUCK = 0.14
-const CARD_KINDS = ['J', 'HK', 'HQ', 'HA', 'J', 'H7', 'HQ', 'HK', 'H3', 'J', 'H9', 'HQ', 'H5', 'HK', 'J', 'HA']
+/** 바깥 둥근 모서리 반지름(m). 안쪽은 벽 두께만큼 작게. 입구 위 벽(입구 높이 ~ 천장)보다 작아야 함 */
+const ROUND_RADIUS = 1.0
+/** 둥근 면을 몇 조각으로 나눠 그릴지 (많을수록 매끈) */
+const ROUND_SEGMENTS = 12
 
 /** 동굴 안쪽 면 재질: 방 전체에 퍼진 은은한 빛(간접광)만 줄이고, 스포트라이트는 그대로 받는다 */
 const DARK_AO = (() => {
@@ -89,7 +94,7 @@ export function getCaveNavigationObstacles(cave: CaveConfig): AdditionalNavigati
   const doorL = door.center - door.width / 2
   const doorR = door.center + door.width / 2
   const sideX = cave.newSide === 'left' ? -WALL_T / 2 : W + WALL_T / 2
-  // 바깥에 붙은 카드 두께까지 넉넉히
+  // 벽 두께보다 조금 넉넉히 (캐릭터가 바깥 벽에 붙지 않게)
   const t = WALL_T + 0.16
   const local = [
     { id: 'front-l', x: (xa + doorL) / 2, z: D + WALL_T / 2 + 0.06, length: doorL - xa, thickness: t, rotationY: 0 },
@@ -136,7 +141,6 @@ export class CaveCorner {
     this.buildBackWall()
     this.buildTable()
     this.buildLights()
-    this.buildCards()
     this.buildSign()
   }
 
@@ -200,25 +204,62 @@ export class CaveCorner {
     return texture
   }
 
-  // ── 벽·지붕·안쪽 면 ──
+  // ── 벽·지붕·안쪽 면 (보이는 바깥 모서리는 이글루처럼 둥글게, 안쪽도 같은 중심으로 둥글게 → 두께가 일정한 껍질) ──
   private buildShell(floorTexture?: Texture): void {
     const { width: W, depth: D, height: H, door, newSide } = this.cave
     const outer = this.track(new MeshStandardMaterial({ color: WALL, roughness: 0.9 }))
-    const { xa, xb } = frontSpan(this.cave)
+    const outerSkin = this.track(new MeshStandardMaterial({ color: WALL, roughness: 0.9, side: DoubleSide }))
+    const { xb } = frontSpan(this.cave)
     const doorL = door.center - door.width / 2
     const doorR = door.center + door.width / 2
-    const frontZ = D + WALL_T / 2
-    const sideX = newSide === 'left' ? -WALL_T / 2 : W + WALL_T / 2
+    const T = WALL_T
+    const R = ROUND_RADIUS
+    const Ri = R - T
+    const roofY = H + T
+    /** 둥글게 꺾이기 시작하는 높이 (바깥 · 안쪽 같음) */
+    const yA = roofY - R
+    /** 둥근 모서리의 중심선 (새 옆벽 쪽 x, 앞벽 쪽 z). 바깥 · 안쪽이 같은 중심 */
+    const cx = R - T
+    const cz = D + T - R
+    // 새 벽이 오른쪽이면 좌우를 뒤집어 같은 방식으로 만든다
+    const mx = (x: number) => (newSide === 'left' ? x : W - x)
+    const at = (x: number, y: number, z: number) => new Vector3(mx(x), y, z)
 
-    // 앞벽(입구 양옆 + 입구 위), 새 옆벽, 지붕
-    this.box(doorL - xa, H, WALL_T, outer, (xa + doorL) / 2, H / 2, frontZ, true)
-    this.box(xb - doorR, H, WALL_T, outer, (doorR + xb) / 2, H / 2, frontZ, true)
-    this.box(door.width, H - door.height, WALL_T, outer, door.center, door.height + (H - door.height) / 2, frontZ, true)
-    this.box(WALL_T, H, D + WALL_T + TUCK, outer, sideX, H / 2, (D + WALL_T - TUCK) / 2, true)
-    this.box(xb - xa, 0.2, D + WALL_T + TUCK, outer, (xa + xb) / 2, H + 0.1, (D + WALL_T - TUCK) / 2, true)
+    // 곧은 부분: 앞벽(입구 양옆 + 입구 위), 새 옆벽 — 둥글게 꺾이는 높이(yA)까지만
+    const frontL = { a: cx, b: doorL }
+    const frontR = { a: doorR, b: xb }
+    const frontZ = D + T / 2
+    this.box(frontL.b - frontL.a, yA, T, outer, mx((frontL.a + frontL.b) / 2), yA / 2, frontZ, true)
+    this.box(frontR.b - frontR.a, yA, T, outer, mx((frontR.a + frontR.b) / 2), yA / 2, frontZ, true)
+    this.box(door.width, yA - door.height, T, outer, mx(door.center), door.height + (yA - door.height) / 2, frontZ, true)
+    this.box(T, yA, cz + TUCK, outer, mx(-T / 2), yA / 2, (cz - TUCK) / 2, true)
+
+    // 둥근 면의 단면: 바깥 = 반지름 R, 안쪽 = 반지름 Ri (d = 중심선에서 바깥으로 거리)
+    const arc = (radius: number, baseY: number, withVertical: boolean) => {
+      const points: { d: number; y: number }[] = withVertical ? [{ d: radius, y: 0 }] : []
+      for (let k = 0; k <= ROUND_SEGMENTS; k++) {
+        const phi = (k / ROUND_SEGMENTS) * (Math.PI / 2)
+        points.push({ d: radius * Math.cos(phi), y: baseY + radius * Math.sin(phi) })
+      }
+      return points
+    }
+    const outerArc = arc(R, yA, false)
+    const outerFull = arc(R, yA, true)
+    const innerArc = arc(Ri, yA, false)
+    const innerFull = arc(Ri, yA, true)
+    const steps = (from: number, to: number, count: number) => Array.from({ length: count + 1 }, (_, i) => from + ((to - from) * i) / count)
+    const angles = steps(0, Math.PI / 2, ROUND_SEGMENTS)
+
+    // 바깥 껍질: 옆벽 위 둥근 면, 모서리(세로로 둥근 기둥 + 위 둥근 지붕 모서리), 앞벽 위 둥근 면, 평평한 지붕
+    this.skin(steps(-TUCK, cz, 1).map((z) => outerArc.map(({ d, y }) => at(cx - d, y, z))), outerSkin, true)
+    this.skin(angles.map((t) => outerFull.map(({ d, y }) => at(cx - d * Math.cos(t), y, cz + d * Math.sin(t)))), outerSkin, true)
+    this.skin(steps(cx, xb, 1).map((x) => outerArc.map(({ d, y }) => at(x, y, cz + d))), outerSkin, true)
+    this.skin([[at(cx, roofY, -TUCK), at(cx, roofY, cz)], [at(xb, roofY, -TUCK), at(xb, roofY, cz)]], outerSkin, true)
 
     // 안쪽 면: 어둡게
     const lining = this.inside(INNER_WALL)
+    const liningSkin = this.inside(INNER_WALL)
+    liningSkin.side = DoubleSide
     let floorMap: Texture | undefined
     if (floorTexture) {
       floorMap = this.track(floorTexture.clone())
@@ -227,20 +268,86 @@ export class CaveCorner {
       floorMap.needsUpdate = true
     }
     this.plane(W, D, this.inside(floorMap ? '#ffffff' : '#ee312f', 1, floorMap), W / 2, 0.004, D / 2, 0, -Math.PI / 2, false)
-    this.plane(W, D, this.inside(INNER_WALL), W / 2, H - 0.005, D / 2, 0, Math.PI / 2, false)
-    this.plane(D, H, lining, 0.004, H / 2, D / 2, Math.PI / 2)
-    this.plane(D, H, lining, W - 0.004, H / 2, D / 2, -Math.PI / 2)
+    // 천장: 둥근 모서리 안쪽만 평평하게
+    this.plane(W - cx, cz, this.inside(INNER_WALL), mx((cx + W) / 2), H - 0.005, cz / 2, 0, Math.PI / 2, false)
+    // 새 옆벽 안쪽 (둥글게 꺾이기 전까지)
+    this.plane(cz, yA, lining, mx(0.004), yA / 2, cz / 2, newSide === 'left' ? Math.PI / 2 : -Math.PI / 2)
+    // 원래 벽 쪽 안쪽 (사진 벽): 입구 쪽 위 귀퉁이를 안쪽 둥근 면에 맞춰 깎는다 (바깥으로 삐져나오지 않게)
+    this.roundedPlane(D, H, Ri, newSide === 'left' ? 'right' : 'left', lining, mx(W - 0.004), H / 2, D / 2, newSide === 'left' ? -Math.PI / 2 : Math.PI / 2)
     const innerFront = D - 0.004
-    this.plane(doorL, H, lining, doorL / 2, H / 2, innerFront, Math.PI)
-    this.plane(W - doorR, H, lining, (doorR + W) / 2, H / 2, innerFront, Math.PI)
-    this.plane(door.width, H - door.height, lining, door.center, door.height + (H - door.height) / 2, innerFront, Math.PI)
+    this.plane(doorL - cx, yA, lining, mx((cx + doorL) / 2), yA / 2, innerFront, Math.PI)
+    this.plane(W - doorR, yA, lining, mx((doorR + W) / 2), yA / 2, innerFront, Math.PI)
+    this.plane(door.width, yA - door.height, lining, mx(door.center), door.height + (yA - door.height) / 2, innerFront, Math.PI)
+    // 안쪽 둥근 면: 옆벽 위, 모서리, 앞벽 위
+    this.skin(steps(0, cz, 1).map((z) => innerArc.map(({ d, y }) => at(cx - d, y, z))), liningSkin)
+    this.skin(angles.map((t) => innerFull.map(({ d, y }) => at(cx - d * Math.cos(t), y, cz + d * Math.sin(t)))), liningSkin)
+    this.skin(steps(cx, W, 1).map((x) => innerArc.map(({ d, y }) => at(x, y, cz + d))), liningSkin)
+  }
+
+  /** 위 귀퉁이 하나를 둥글게 깎은 판 (가운데 기준, plane과 같은 놓는 방식) */
+  private roundedPlane(w: number, h: number, radius: number, corner: 'left' | 'right', material: Material, x: number, y: number, z: number, ry = 0): Mesh {
+    const shape = new Shape()
+    const left = -w / 2
+    const right = w / 2
+    const top = h / 2
+    shape.moveTo(left, -h / 2)
+    shape.lineTo(right, -h / 2)
+    if (corner === 'right') {
+      shape.lineTo(right, top - radius)
+      shape.absarc(right - radius, top - radius, radius, 0, Math.PI / 2, false)
+      shape.lineTo(left, top)
+    } else {
+      shape.lineTo(right, top)
+      shape.lineTo(left + radius, top)
+      shape.absarc(left + radius, top - radius, radius, Math.PI / 2, Math.PI, false)
+    }
+    shape.closePath()
+    const mesh = new Mesh(this.track(new ShapeGeometry(shape, ROUND_SEGMENTS)), material)
+    mesh.position.set(x, y, z)
+    mesh.rotation.y = ry
+    mesh.receiveShadow = true
+    this.group.add(mesh)
+    return mesh
+  }
+
+  /** 점 격자(줄마다 같은 수의 점)를 이어 곡면 하나로 만든다 */
+  private skin(rows: Vector3[][], material: Material, occluder = false): Mesh {
+    const columns = rows[0].length
+    const positions: number[] = []
+    const uvs: number[] = []
+    rows.forEach((row, i) => {
+      row.forEach((point, j) => {
+        positions.push(point.x, point.y, point.z)
+        uvs.push(i / Math.max(1, rows.length - 1), j / Math.max(1, columns - 1))
+      })
+    })
+    const indices: number[] = []
+    for (let i = 0; i < rows.length - 1; i++) {
+      for (let j = 0; j < columns - 1; j++) {
+        const a = i * columns + j
+        const b = a + columns
+        indices.push(a, b, a + 1, b, b + 1, a + 1)
+      }
+    }
+    const geometry = this.track(new BufferGeometry())
+    geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
+    geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2))
+    geometry.setIndex(indices)
+    geometry.computeVertexNormals()
+    const mesh = new Mesh(geometry, material)
+    mesh.castShadow = true
+    mesh.receiveShadow = true
+    this.group.add(mesh)
+    if (occluder) this.occluders.push(mesh)
+    return mesh
   }
 
   // ── 안쪽 뒷벽: 하늘색 면 + 관람 수칙 ──
   private buildBackWall(): void {
     const { width: W, height: H, wallText } = this.cave
     const z = 0.006
-    this.plane(W, H, this.inside(BACK_BLUE), W / 2, H / 2, z)
+    // 새 옆벽 쪽 위 귀퉁이는 안쪽 둥근 면에 맞춰 깎는다
+    this.roundedPlane(W, H, ROUND_RADIUS - WALL_T, this.cave.newSide, this.inside(BACK_BLUE), W / 2, H / 2, z)
     const { lx0, lx1, rx0, rx1 } = textLayout(this.cave)
     const PX = 260
 
@@ -417,69 +524,6 @@ export class CaveCorner {
     spot(12, [table.x, H - 0.1, table.z + 0.6], [table.x, 0.92, table.z], 0.4, true)
   }
 
-  // ── 바깥: 큰 트럼프 카드로 덮기 (같은 그림끼리 합쳐서 그리기 횟수를 줄임) ──
-  private buildCards(): void {
-    const { width: W, depth: D, height: H, door, newSide } = this.cave
-    const CW = 1.35
-    const CH = 2.0
-    const geosByKind = new Map<string, BufferGeometry[]>()
-    let seed = 3
-    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-    let n = 0
-    const add = (scale: number, x: number, y: number, z: number, ry: number, rz: number) => {
-      const kind = CARD_KINDS[n++ % CARD_KINDS.length]
-      const geo = new PlaneGeometry(CW * scale, CH * scale).rotateZ(rz).rotateY(ry)
-      geo.translate(x, y, z)
-      const list = geosByKind.get(kind) ?? []
-      list.push(geo)
-      geosByKind.set(kind, list)
-    }
-    const frontZ = D + WALL_T + 0.02
-    const doorL = door.center - door.width / 2
-    const doorR = door.center + door.width / 2
-    // 원래 벽 쪽 끝은 카드가 벽을 파고들지 않게, 새 벽 쪽 끝은 모서리를 살짝 넘어가게
-    const leftEnd = newSide === 'left' ? -WALL_T + 0.35 : CW / 2 + 0.05
-    const rightEnd = newSide === 'right' ? W + WALL_T - 0.35 : W - CW / 2 - 0.05
-    const rowsY: number[] = []
-    for (let y = 0.85; y <= H + 0.2; y += 0.85) rowsY.push(y)
-    const nearDoor = (x: number) => Math.abs(x - door.center) < door.width / 2 + CW / 2 + 0.5
-    for (const y of rowsY) {
-      // 입구 왼쪽: 입구 쪽에서 바깥으로
-      for (let x = doorL - CW / 2 - 0.06; x >= leftEnd - 0.01; x -= 0.6) {
-        const cx = Math.max(x - rnd() * 0.15, leftEnd)
-        add(1, cx, y + (rnd() - 0.5) * 0.2, frontZ + rnd() * 0.04, 0, (rnd() - 0.5) * (nearDoor(cx) ? 0.08 : 0.5))
-      }
-      // 입구 오른쪽
-      for (let x = doorR + CW / 2 + 0.06; x <= rightEnd + 0.01; x += 0.6) {
-        const cx = Math.min(x + rnd() * 0.15, rightEnd)
-        add(1, cx, y + (rnd() - 0.5) * 0.2, frontZ + rnd() * 0.04, 0, (rnd() - 0.5) * (nearDoor(cx) ? 0.08 : 0.5))
-      }
-    }
-    // 입구 위 두 장
-    add(0.8, doorL + 0.15, H + 0.05, frontZ + 0.05, 0, 0.3)
-    add(0.8, doorR - 0.15, H + 0.1, frontZ + 0.05, 0, -0.25)
-    // 새 옆벽 바깥
-    const sideX = newSide === 'left' ? -WALL_T - 0.02 : W + WALL_T + 0.02
-    const sideRy = newSide === 'left' ? -Math.PI / 2 : Math.PI / 2
-    for (const y of rowsY) {
-      for (let z = D - 0.6; z >= 0.5; z -= 0.6) {
-        const out = newSide === 'left' ? -rnd() * 0.04 : rnd() * 0.04
-        add(1, sideX + out, y + (rnd() - 0.5) * 0.2, z + (rnd() - 0.5) * 0.25, sideRy, (rnd() - 0.5) * 0.5)
-      }
-    }
-
-    for (const [kind, geos] of geosByKind) {
-      const texture = this.canvasTexture(CW * 300, CH * 300, (g, w, h) => drawCard(g, w, h, kind))
-      const material = this.track(new MeshStandardMaterial({ map: texture, alphaTest: 0.5, roughness: 0.95, side: DoubleSide }))
-      const mesh = new Mesh(this.track(mergeGeometries(geos)), material)
-      for (const geo of geos) geo.dispose()
-      mesh.receiveShadow = true
-      mesh.castShadow = true
-      this.group.add(mesh)
-      this.occluders.push(mesh)
-    }
-  }
-
   // ── 입구 위 표지 ──
   private buildSign(): void {
     const { depth: D, door } = this.cave
@@ -495,7 +539,7 @@ export class CaveCorner {
       g.fillText(this.cave.sign, w / 2, h / 2 + 2)
     })
     const material = this.track(new MeshStandardMaterial({ map: texture, transparent: true, roughness: 0.9 }))
-    this.plane(1.7, 0.29, material, door.center, door.height + 0.28, D + WALL_T + 0.1)
+    this.plane(1.7, 0.29, material, door.center, door.height + 0.28, D + WALL_T + 0.03)
   }
 }
 

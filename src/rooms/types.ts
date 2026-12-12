@@ -1,3 +1,4 @@
+import type { WallTextConfig } from '../scenes/exhibition/wallTexts.ts'
 import type { FloorMarkSpot } from '../scenes/exhibition/floorMarks.ts'
 import type { CaveConfig } from '../scenes/exhibition/cave/CaveCorner.ts'
 import type { ArtworkConfig } from '../scenes/exhibition/artworks/types.ts'
@@ -53,4 +54,6 @@ export interface ExhibitionRoomDefinition {
   cave?: CaveConfig
   /** 바닥 '>' 안내 표시 위치 */
   floorMarks?: readonly FloorMarkSpot[]
+  /** 구역 글 벽면 (관 색으로 칠한 구간 + 글) */
+  wallTexts?: readonly WallTextConfig[]
 }

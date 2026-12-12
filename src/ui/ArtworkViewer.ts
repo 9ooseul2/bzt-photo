@@ -1,5 +1,11 @@
 import type { ArtworkConfig } from '../scenes/exhibition/artworks/types.ts'
 import { publicAsset } from '../config/publicAsset.ts'
+import type { ReadingText } from '../scenes/exhibition/wallTexts.ts'
+
+/** 확대 화면에서 넘겨 보는 한 장: 사진 또는 벽 글 */
+export type ViewerItem = ArtworkConfig | ReadingText
+
+const isText = (item: ViewerItem | undefined): item is ReadingText => item !== undefined && 'kind' in item && item.kind === 'text'
 
 /** 이만큼 옆으로 밀면 다음/이전 사진 (px) */
 const SWIPE_DISTANCE = 50
@@ -10,11 +16,14 @@ const MAX_ZOOM = 4
  * 전시장이 뒤에 비쳐 보이는 반투명 초록 배경 위에 사진만 크게 보여 주고,
  * 같은 구역 사진끼리 ‹ › · 키보드 ←→ · 휴대폰 밀기로 넘긴다. 두 손가락 · 휠로 확대.
  * 제목 · 작가 · 설명 대신 사진 위 구역 이름 칩과 사진 아래 "3 / 35"만 둔다.
+ * 구역에 벽 글이 있으면 묶음 맨 앞에 글 한 장(읽기 카드)이 들어간다. 휴대폰에서 벽 글이 작게 보여도 여기서 또렷이 읽는다.
  */
 export class ArtworkViewer {
   private readonly host: HTMLElement
   private readonly stage: HTMLElement
   private readonly image: HTMLImageElement
+  private readonly reading: HTMLElement
+  private readonly photoButton: HTMLButtonElement
   private readonly message: HTMLElement
   private readonly chipZone: HTMLElement
   private readonly chipRoom: HTMLElement
@@ -24,7 +33,7 @@ export class ArtworkViewer {
   private readonly closeButton: HTMLButtonElement
   private readonly onVisibilityChange: (isVisible: boolean) => void
 
-  private items: readonly ArtworkConfig[] = []
+  private items: readonly ViewerItem[] = []
   private index = 0
   private previouslyFocused: HTMLElement | undefined
 
@@ -50,6 +59,7 @@ export class ArtworkViewer {
         <p class="artwork-viewer__chip"><strong></strong><span></span></p>
         <div class="artwork-viewer__stage">
           <img class="artwork-viewer__image" draggable="false" alt="">
+          <article class="artwork-viewer__reading" tabindex="0" hidden></article>
           <p class="artwork-viewer__message" hidden>사진을 불러오지 못했습니다</p>
         </div>
         <div class="artwork-viewer__pager">
@@ -69,6 +79,7 @@ export class ArtworkViewer {
     }
     this.stage = query('.artwork-viewer__stage')
     this.image = query('.artwork-viewer__image')
+    this.reading = query('.artwork-viewer__reading')
     this.message = query('.artwork-viewer__message')
     this.chipZone = query('.artwork-viewer__chip strong')
     this.chipRoom = query('.artwork-viewer__chip span')
@@ -78,11 +89,12 @@ export class ArtworkViewer {
     this.nextButtons = [...host.querySelectorAll<HTMLButtonElement>('.artwork-viewer__arrow--next')]
 
     const photoButton = query<HTMLButtonElement>('.artwork-viewer__photo')
+    this.photoButton = photoButton
     if (onPhoto) {
       photoButton.hidden = false
       photoButton.addEventListener('click', () => {
         const artwork = this.items[this.index]
-        if (!artwork) return
+        if (!artwork || isText(artwork)) return
         this.close()
         onPhoto(artwork)
       })
@@ -109,7 +121,7 @@ export class ArtworkViewer {
   /**
    * group: 같은 구역 사진 목록 (벽에 걸린 순서). 없으면 이 사진 한 장만.
    */
-  open(artwork: ArtworkConfig, group: readonly ArtworkConfig[] = [artwork]): void {
+  open(artwork: ViewerItem, group: readonly ViewerItem[] = [artwork]): void {
     if (this.host.hidden) {
       this.previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
       this.host.hidden = false
@@ -154,13 +166,47 @@ export class ArtworkViewer {
     for (const button of this.nextButtons) button.hidden = isLast
     this.host.classList.toggle('artwork-viewer--single', this.items.length === 1)
 
-    this.image.alt = `${artwork.title} 사진 ${this.index + 1}`
     this.message.hidden = true
     this.resetView()
-    this.image.src = publicAsset(artwork.fullImageUrl ?? artwork.imageUrl)
+    const textMode = isText(artwork)
+    this.stage.classList.toggle('artwork-viewer__stage--reading', textMode)
+    this.photoButton.classList.toggle('artwork-viewer__photo--off', textMode)
+    if (textMode) {
+      // 글 한 장: 사진 대신 읽기 카드 (벽에 칠한 관 색 바탕)
+      this.image.hidden = true
+      this.image.removeAttribute('src')
+      this.renderReading(artwork)
+      this.reading.hidden = false
+      this.reading.scrollTop = 0
+    } else {
+      this.reading.hidden = true
+      this.image.hidden = false
+      this.image.alt = `${artwork.title} 사진 ${this.index + 1}`
+      this.image.src = publicAsset(artwork.fullImageUrl ?? artwork.imageUrl)
+    }
     // 다음 · 이전 사진을 미리 받아 두어 넘길 때 바로 보이게
     for (const neighbour of [this.items[this.index + 1], this.items[this.index - 1]]) {
-      if (neighbour) new Image().src = publicAsset(neighbour.fullImageUrl ?? neighbour.imageUrl)
+      if (neighbour && !isText(neighbour)) new Image().src = publicAsset(neighbour.fullImageUrl ?? neighbour.imageUrl)
+    }
+  }
+
+  private renderReading(text: ReadingText): void {
+    this.reading.replaceChildren()
+    this.reading.style.background = text.background ?? ''
+    this.reading.style.color = text.textColor
+    const heading = document.createElement('h2')
+    heading.textContent = text.heading
+    this.reading.append(heading)
+    for (const paragraph of text.paragraphs) {
+      const element = document.createElement(typeof paragraph === 'string' ? 'p' : 'h3')
+      element.textContent = typeof paragraph === 'string' ? paragraph : paragraph.heading
+      this.reading.append(element)
+    }
+    if (text.source) {
+      const source = document.createElement('p')
+      source.className = 'artwork-viewer__reading-source'
+      source.textContent = text.source
+      this.reading.append(source)
     }
   }
 
@@ -171,16 +217,20 @@ export class ArtworkViewer {
   }
 
   private readonly handleImageLoad = (): void => {
+    if (isText(this.items[this.index])) return
     this.message.hidden = true
     this.image.hidden = false
   }
 
   private readonly handleImageError = (): void => {
+    if (isText(this.items[this.index])) return
     this.image.hidden = true
     this.message.hidden = false
   }
 
   private readonly handleWheel = (event: WheelEvent): void => {
+    // 글 카드에서는 휠로 글을 스크롤
+    if (isText(this.items[this.index])) return
     event.preventDefault()
     event.stopPropagation()
     if (this.image.hidden) return
@@ -188,6 +238,12 @@ export class ArtworkViewer {
   }
 
   private readonly handlePointerDown = (event: PointerEvent): void => {
+    if (isText(this.items[this.index])) {
+      // 글 카드: 위아래는 글 스크롤(브라우저에 맡김), 옆으로 밀기만 보고 다음 장으로
+      this.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+      if (this.pointers.size === 1) this.gestureStart = { x: event.clientX, y: event.clientY, time: performance.now() }
+      return
+    }
     if (this.image.hidden) return
     this.stage.setPointerCapture(event.pointerId)
     this.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
@@ -205,6 +261,7 @@ export class ArtworkViewer {
     const previous = this.pointers.get(event.pointerId)
     if (!previous) return
     this.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+    if (isText(this.items[this.index])) return
     if (this.pointers.size === 2 && this.pinchStart) {
       const center = this.pointerCenter()
       this.setZoom(this.pinchStart.zoom * (this.pointerDistance() / this.pinchStart.distance), center)
@@ -230,7 +287,7 @@ export class ArtworkViewer {
       if (this.zoom <= 1 && Math.abs(dx) > SWIPE_DISTANCE && Math.abs(dx) > Math.abs(dy) * 1.2) {
         // 확대 안 한 상태에서 옆으로 밀기: 왼쪽으로 밀면 다음 사진
         this.go(dx < 0 ? 1 : -1)
-      } else if (event.pointerType === 'touch' && Math.hypot(dx, dy) < 10) {
+      } else if (event.pointerType === 'touch' && Math.hypot(dx, dy) < 10 && !isText(this.items[this.index])) {
         // 두 번 톡톡: 확대 / 원래대로
         const now = performance.now()
         if (now - this.lastTap < 300) {
@@ -244,6 +301,7 @@ export class ArtworkViewer {
   }
 
   private readonly toggleZoom = (event: MouseEvent | PointerEvent): void => {
+    if (isText(this.items[this.index])) return
     if (this.zoom > 1) this.resetView()
     else this.setZoom(2.2, { x: event.clientX, y: event.clientY })
   }

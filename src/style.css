@@ -690,6 +690,63 @@ button {
   box-shadow: 0 18px 50px rgb(0 0 0 / 35%);
 }
 
+/* 벽 글 한 장: 벽에 칠한 관 색 바탕 + 검정 글, 길면 카드 안에서 위아래로 스크롤 */
+.artwork-viewer__stage--reading {
+  touch-action: pan-y;
+  cursor: default;
+}
+
+.artwork-viewer__reading {
+  box-sizing: border-box;
+  width: min(42rem, 72vw);
+  max-height: calc(100svh - 12.5rem - var(--safe-top) - var(--safe-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 2.2rem 2.4rem 2.6rem;
+  background: #f4f1ea;
+  color: #111111;
+  font-size: 1.02rem;
+  line-height: 1.8;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  box-shadow: 0 18px 50px rgb(0 0 0 / 35%);
+  user-select: text;
+}
+
+.artwork-viewer__reading[hidden] {
+  display: none;
+}
+
+.artwork-viewer__reading h2 {
+  margin: 0 0 1.1rem;
+  font-size: 1.55rem;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.artwork-viewer__reading h3 {
+  margin: 1.4rem 0 0.15rem;
+  font-size: 1.04rem;
+  font-weight: 700;
+}
+
+.artwork-viewer__reading p {
+  margin: 0 0 0.85rem;
+  text-align: justify;
+}
+
+.artwork-viewer__reading .artwork-viewer__reading-source {
+  margin-top: 1.6rem;
+  font-size: 0.78rem;
+  text-align: left;
+  opacity: 0.8;
+}
+
+.artwork-viewer__photo--off {
+  visibility: hidden;
+}
+
 .artwork-viewer__message {
   margin: 0;
   color: var(--surface);
@@ -965,6 +1022,13 @@ button {
   .artwork-viewer__image {
     max-width: 100%;
     max-height: 62svh;
+  }
+
+  .artwork-viewer__reading {
+    width: 100%;
+    max-height: 62svh;
+    padding: 1.5rem 1.35rem 1.8rem;
+    font-size: 1rem;
   }
 
   .artwork-viewer__arrow--side {
@@ -1466,4 +1530,123 @@ body:has(.floating-actions--open) .jump-button { visibility: hidden; }
   .floating-actions__item { animation: none; }
   .floating-actions__toggle svg,
   .room-switcher__chevron { transition: none; }
+}
+/*
+ * 전시 서문 화면 (src/ui/Prologue.ts): 캐릭터를 만든 뒤 1관에 들어가기 전, 까만 화면에 서문이 2 · 2 · 2 · 1줄씩 떠오른다.
+ * 글 주변은 은은한 빛(후광). 그동안 뒤에서 1관 사진을 미리 불러 둔다.
+ */
+.prologue {
+  position: absolute;
+  z-index: 58;
+  inset: 0;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  place-items: center;
+  padding: calc(2rem + var(--safe-top)) calc(1.5rem + var(--safe-right)) calc(1.5rem + var(--safe-bottom)) calc(1.5rem + var(--safe-left));
+  background: radial-gradient(ellipse 60% 45% at 50% 45%, rgb(255 226 178 / 7%), transparent 70%), #050505;
+  color: #f7efe1;
+  text-align: center;
+  opacity: 1;
+  transition: opacity 700ms ease;
+}
+
+.prologue[hidden] {
+  display: none;
+}
+
+.prologue--leaving {
+  opacity: 0;
+}
+
+.prologue__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2.1rem;
+  width: min(54rem, 100%);
+}
+
+.prologue__group {
+  opacity: 0;
+  filter: blur(6px);
+  transform: translateY(0.4rem);
+  transition: opacity 1600ms ease, filter 1600ms ease, transform 1600ms ease;
+}
+
+.prologue__group--shown {
+  opacity: 1;
+  filter: blur(0);
+  transform: none;
+}
+
+.prologue__group p {
+  margin: 0;
+  /* 데스크탑: 화면이 넓을수록 조금씩 크게 (너무 크지 않게 상한) */
+  font-size: clamp(1.02rem, 0.88rem + 0.4vw, 1.25rem);
+  font-weight: 500;
+  line-height: 2;
+  letter-spacing: 0.01em;
+  word-break: keep-all;
+  /* 후광: 글자 둘레에 따뜻한 빛이 번지게 */
+  text-shadow:
+    0 0 10px rgb(255 238 205 / 55%),
+    0 0 26px rgb(255 214 150 / 30%),
+    0 0 48px rgb(255 196 120 / 18%);
+}
+
+.prologue__footer {
+  display: grid;
+  place-items: center;
+  min-height: 3.2rem;
+  margin-bottom: 1.2rem;
+}
+
+.prologue__status {
+  margin: 0;
+  color: rgb(247 239 225 / 70%);
+  font-size: 0.86rem;
+  letter-spacing: 0.04em;
+  text-shadow: 0 0 12px rgb(255 214 150 / 35%);
+  animation: entry-fade-in 700ms ease both;
+}
+
+.prologue__status--waiting {
+  animation: prologue-breathe 2.2s ease-in-out infinite;
+}
+
+.prologue__status[hidden] {
+  display: none;
+}
+
+/* 휴대폰에서만 줄을 바꾸는 자리 (PC에서는 한 줄로 이어짐) */
+.prologue__mobile-break {
+  display: none;
+}
+
+@keyframes prologue-breathe {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+/* 휴대폰 세로 화면: 글자를 조금 작게, 묶음 사이도 조금 좁게 */
+@media (max-width: 640px) {
+  .prologue__text {
+    gap: 1.6rem;
+  }
+
+  .prologue__group p {
+    font-size: 0.98rem;
+    line-height: 1.95;
+  }
+
+  .prologue__mobile-break {
+    display: inline;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prologue__group {
+    filter: none;
+    transform: none;
+    transition: opacity 600ms ease;
+  }
 }

@@ -1,7 +1,7 @@
 import { ROOM_1_CAVE, ROOM_1_CONFIG, ROOM_1_FLOOR_MARKS, ROOM_1_PORTALS } from './room1/room1Config.ts'
-import { ROOM_1_ARTWORKS } from './room1/room1Content.ts'
+import { ROOM_1_ARTWORKS, ROOM_1_WALL_TEXTS } from './room1/room1Content.ts'
 import { ROOM_2_CONFIG, ROOM_2_FLOOR_MARKS, ROOM_2_PORTALS } from './room2/room2Config.ts'
-import { ROOM_2_ARTWORKS } from './room2/room2Content.ts'
+import { ROOM_2_ARTWORKS, ROOM_2_WALL_TEXTS } from './room2/room2Content.ts'
 import { ROOM_3_CONFIG, ROOM_3_FLOOR_MARKS, ROOM_3_PORTALS } from './room3/room3Config.ts'
 import { ROOM_3_ARTWORKS } from './room3/room3Content.ts'
 import { ROOM_4_CONFIG, ROOM_4_FLOOR_MARKS, ROOM_4_PORTALS } from './room4/room4Config.ts'
@@ -25,6 +25,7 @@ const ROOM_1: ExhibitionRoomDefinition = {
   artworks: ROOM_1_ARTWORKS,
   cave: ROOM_1_CAVE,
   intros: [],
+  wallTexts: ROOM_1_WALL_TEXTS,
   appearance: PART_1_APPEARANCE,
   lighting: PART_1_LIGHTING,
 }
@@ -37,6 +38,7 @@ const ROOM_2: ExhibitionRoomDefinition = {
   floorMarks: ROOM_2_FLOOR_MARKS,
   artworks: ROOM_2_ARTWORKS,
   intros: [],
+  wallTexts: ROOM_2_WALL_TEXTS,
   appearance: PART_1_APPEARANCE,
   lighting: PART_1_LIGHTING,
 }

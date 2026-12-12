@@ -70,6 +70,13 @@ export class ArtworkGallery {
   private readonly loader = new TextureLoader()
   private readonly surfaces = new Map<string, { height: number; width: number }>()
   private readonly walls = new Map<string, ExhibitionWall>()
+  /** 아직 불러오는 중인 벽 사진 수 */
+  private pendingPhotos = 0
+  private resolvePhotosReady: (() => void) | undefined
+  /** 처음 걸린 벽 사진을 모두 불러오면(실패한 사진은 건너뜀) 끝나는 약속. 서문 화면에서 기다린다 */
+  readonly photosReady = new Promise<void>((resolve) => {
+    this.resolvePhotosReady = resolve
+  })
 
   constructor(
     configs: readonly ArtworkConfig[],
@@ -88,6 +95,12 @@ export class ArtworkGallery {
     for (const config of configs) {
       this.addArtwork(config, pathfinder)
     }
+    if (this.pendingPhotos === 0) this.resolvePhotosReady?.()
+  }
+
+  private photoSettled(): void {
+    this.pendingPhotos -= 1
+    if (this.pendingPhotos <= 0) this.resolvePhotosReady?.()
   }
 
   getArtwork(id: string): ArtworkInstance | undefined {
@@ -172,6 +185,7 @@ export class ArtworkGallery {
     this.validatePlacement(artwork, surface, wall)
     this.addDebugSpots(artwork)
 
+    this.pendingPhotos += 1
     this.loadTexture(artwork, surface, wall, config.imageUrl, config.fullImageUrl)
   }
 
@@ -205,11 +219,13 @@ export class ArtworkGallery {
         const aspectRatio = crop ? imageAspect * (crop.width / crop.height) : imageAspect
         this.replaceArtworkVisual(artwork, Math.max(aspectRatio, Number.EPSILON), texture)
         this.validatePlacement(artwork, surface, wall)
+        this.photoSettled()
       },
       undefined,
       () => {
         // 벽용 작은 사진이 아직 없으면(dev 서버를 켠 뒤 사진을 추가한 경우 등) 원본으로 다시 시도한다
         if (!this.disposed && fallbackUrl && fallbackUrl !== url) this.loadTexture(artwork, surface, wall, fallbackUrl, undefined)
+        else this.photoSettled()
       },
     )
   }

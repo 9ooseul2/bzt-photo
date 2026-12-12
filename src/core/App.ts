@@ -4,6 +4,7 @@ import { createExhibitionShell } from '../ui/createExhibitionShell.ts'
 import { EntryScreen } from '../ui/EntryScreen.ts'
 import { FloatingActions } from '../ui/FloatingActions.ts'
 import { LoadingScreen } from '../ui/LoadingScreen.ts'
+import { Prologue, shouldShowPrologue } from '../ui/Prologue.ts'
 import { ViewingGuide } from '../ui/ViewingGuide.ts'
 import { GuestbookUi } from '../ui/GuestbookUi.ts'
 import { PhotoPreview } from '../ui/PhotoPreview.ts'
@@ -18,7 +19,8 @@ import type { GuestbookColor, GuestbookEntry } from '../guestbook/types.ts'
 import { FrogCustomizationStore } from '../characters/customization/FrogCustomizationStore.ts'
 import type { FrogCustomization } from '../characters/customization/types.ts'
 import { CustomizerScreen } from '../ui/CustomizerScreen.ts'
-import { ArtworkViewer } from '../ui/ArtworkViewer.ts'
+import { ArtworkViewer, type ViewerItem } from '../ui/ArtworkViewer.ts'
+import { readingTextFor } from '../scenes/exhibition/wallTexts.ts'
 import { GiftShopCard } from '../ui/GiftShopCard.ts'
 import { RoomIntroReader } from '../ui/RoomIntroReader.ts'
 import { RoomSwitcher } from '../ui/RoomSwitcher.ts'
@@ -35,6 +37,9 @@ const GUESTBOOK_SAVE_MESSAGES: Readonly<Record<GuestbookSaveError, string>> = {
   invalid: '내용을 확인해 주세요. (메시지 200자 이내)',
   network: '방명록을 저장하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.',
 }
+
+/** 서문 화면에서 사진을 기다리는 최대 시간(ms). 넘으면 사진이 덜 왔어도 입장 안내를 시작한다 */
+const PROLOGUE_MAX_WAIT_MS = 20000
 
 export class App {
   private readonly canvasHost: HTMLDivElement
@@ -55,6 +60,7 @@ export class App {
   private readonly guestbookUi: GuestbookUi
   private readonly helpButton: HTMLButtonElement
   private readonly loadingScreen: LoadingScreen
+  private readonly prologue: Prologue
   private readonly minimapHost: HTMLElement
   private readonly roomIntroReader: RoomIntroReader
   private readonly roomSwitcher: RoomSwitcher
@@ -87,6 +93,7 @@ export class App {
       },
     )
     this.loadingScreen = new LoadingScreen(shell.loadingHost)
+    this.prologue = new Prologue(shell.loadingHost.parentElement ?? document.body)
     this.floatingActions = new FloatingActions(shell.floatingActionsHost, shell.canvasHost)
     this.artworkViewer = new ArtworkViewer(shell.artworkViewerHost, (isVisible) => {
       this.scene?.setInteractionEnabled(!isVisible)
@@ -166,6 +173,34 @@ export class App {
     this.customizer.open('entry', this.customizationStore.state)
   }
 
+  /**
+   * 첫 입장(최초 1회): 까만 화면에 전시 서문을 띄워 두고, 그 뒤에서 1관과 벽 사진을 미리 불러온다.
+   * 서문이 다 뜨고 사진 준비가 끝나면 "5초 뒤 입장합니다" 카운트다운 → 저절로 1관 (처음이면 조작 안내).
+   */
+  private async enterWithPrologue(): Promise<void> {
+    const closed = this.prologue.show()
+    await this.initializeGallery(false)
+    const scene = this.scene
+    if (!scene) {
+      // 준비하다 문제가 생기면 서문을 닫아 오류 안내("다시 시도하기")가 보이게
+      this.prologue.dismiss()
+      return
+    }
+    // 서문을 보는 동안 키보드로 캐릭터가 움직이지 않게
+    scene.setInteractionEnabled(false)
+    this.helpButton.hidden = true
+    // 사진이 아주 느리게 오면 일정 시간 뒤에는 그냥 들어갈 수 있게 (나머지 사진은 들어가서도 계속 받아짐)
+    await Promise.race([
+      scene.whenPhotosReady(),
+      new Promise<void>((resolve) => window.setTimeout(resolve, PROLOGUE_MAX_WAIT_MS)),
+    ])
+    this.prologue.setReady()
+    await closed
+    if (this.scene !== scene) return
+    scene.setInteractionEnabled(true)
+    this.viewingGuide.showAutomatically()
+  }
+
   private async initializeGallery(
     showGuide: boolean,
     startAtPortalId: string | undefined = undefined,
@@ -187,9 +222,14 @@ export class App {
         this.emotionState,
         this.customizationStore.state,
         roomDefinition,
-        // 같은 구역(제목이 같은) 사진끼리 벽에 걸린 순서대로 넘겨 본다
-        (artwork) => this.artworkViewer.open(artwork, roomDefinition.artworks.filter((item) => item.title === artwork.title)),
+        // 같은 구역(제목이 같은) 사진끼리 벽에 걸린 순서대로 넘겨 본다. 그 구역의 벽 글이 있으면 맨 앞에 글 한 장
+        (artwork) => this.artworkViewer.open(artwork, this.zoneViewerItems(roomDefinition, artwork.title)),
         (intro) => this.roomIntroReader.open(intro),
+        // 벽 글을 누르면 확대 화면에서 글부터 (이어서 같은 구역 사진)
+        (zone) => {
+          const items = this.zoneViewerItems(roomDefinition, zone)
+          if (items[0]) this.artworkViewer.open(items[0], items)
+        },
         (portal) => this.handleExhibitionPortal(portal),
         this.minimapHost,
         this.occupancyProvider,
@@ -302,6 +342,13 @@ export class App {
     }
   }
 
+  /** 확대 화면에서 넘겨 볼 한 구역 묶음: 벽 글(있으면) + 같은 구역 사진 (벽에 걸린 순서) */
+  private zoneViewerItems(room: ExhibitionRoomDefinition, zone: string): ViewerItem[] {
+    const text = readingTextFor(room.wallTexts, zone, room.displayName)
+    const photos = room.artworks.filter((item) => item.title === zone)
+    return text ? [text, ...photos] : photos
+  }
+
   private get currentRoomDefinition(): ExhibitionRoomDefinition {
     return getExhibitionRoom(this.currentRoomId) ?? EXHIBITION_ROOMS[0]
   }
@@ -378,7 +425,9 @@ export class App {
     if (this.customizerMode === 'entry') {
       this.session.setNickname(nickname)
       this.guestbookUi.setNickname(this.session.nickname)
-      void this.initializeGallery(true)
+      // 전시 서문은 이 브라우저에서 처음 들어올 때 한 번만
+      if (shouldShowPrologue()) void this.enterWithPrologue()
+      else void this.initializeGallery(true)
       return
     }
     this.scene?.applyCustomization(customization)
