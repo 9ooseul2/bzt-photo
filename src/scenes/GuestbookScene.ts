@@ -14,6 +14,7 @@ import {
 } from 'three'
 import { DestinationMarker } from '../characters/DestinationMarker.ts'
 import { VisitorCharacter } from '../characters/VisitorCharacter.ts'
+import { CloseCameraFade } from '../characters/CloseCameraFade.ts'
 import { JumpButton } from '../controls/JumpButton.ts'
 import { KeyboardMovementControls } from '../controls/KeyboardMovementControls.ts'
 import { MovementInput } from '../controls/MovementInput.ts'
@@ -49,6 +50,8 @@ interface PointerInteraction {
 export class GuestbookScene {
   private readonly canvas: HTMLCanvasElement
   private readonly character: VisitorCharacter
+  /** 카메라가 바짝 붙으면 깨북이를 반투명하게 */
+  private readonly closeCameraFade: CloseCameraFade
   private readonly clock = new Clock()
   private readonly container: HTMLElement
   private readonly destinationMarker = new DestinationMarker()
@@ -103,6 +106,7 @@ export class GuestbookScene {
     this.room = new ExhibitionRoom(GUESTBOOK_ROOM_CONFIG)
     this.frogVisual = createFrogVisitorModel(customization)
     this.character = new VisitorCharacter(this.frogVisual, this.room.navigation.spawnPoint, FROG_VISITOR_CONFIG)
+    this.closeCameraFade = new CloseCameraFade(this.character.root)
     this.overheadDisplay = new VisitorOverheadDisplay(nickname, {
       nicknameHeight: FROG_VISITOR_CONFIG.nicknameHeight,
       emoteHeight: FROG_VISITOR_CONFIG.emoteHeight,
@@ -192,6 +196,7 @@ export class GuestbookScene {
 
   /** 인증샷 (정사각형): 바라보던 방향(방명록 벽, 주변 관람객)을 배경으로 광각으로 찍는다 */
   capturePhoto(): HTMLCanvasElement {
+    this.closeCameraFade.reset()
     return captureFreePhoto({
       renderer: this.renderer,
       scene: this.scene,
@@ -376,6 +381,7 @@ export class GuestbookScene {
     this.overheadDisplay.updateEmotion(this.emotionState.state, now)
     this.emotionState.clearExpired(now)
     this.thirdPersonCamera.update(this.character.getCameraTarget(), this.room.getCameraOccluders(), this.room.getCameraBounds(), deltaSeconds)
+    this.closeCameraFade.update(this.thirdPersonCamera.currentDistance)
     this.renderer.render(this.scene, this.thirdPersonCamera.camera)
     this.animationFrameId = window.requestAnimationFrame(this.render)
   }

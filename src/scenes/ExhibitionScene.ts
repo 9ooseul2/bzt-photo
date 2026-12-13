@@ -12,8 +12,10 @@ import {
   Vector2,
   Vector3,
   WebGLRenderer,
+  MeshStandardMaterial,
 } from 'three'
 import { VisitorCharacter } from '../characters/VisitorCharacter.ts'
+import { CloseCameraFade } from '../characters/CloseCameraFade.ts'
 import { JumpButton } from '../controls/JumpButton.ts'
 import { KeyboardMovementControls } from '../controls/KeyboardMovementControls.ts'
 import { MovementInput } from '../controls/MovementInput.ts'
@@ -41,10 +43,15 @@ import type { RoomIntroConfig } from './exhibition/roomIntro/types.ts'
 import { getRoomPropNavigationObstacles, RoomProps } from './exhibition/props/RoomProps.ts'
 import { TrackLighting } from './exhibition/lighting/TrackLighting.ts'
 import { CinemaHall, getCinemaNavigationObstacles, type CinemaSeat } from './exhibition/cinema/CinemaHall.ts'
+import { CaveCorner, getCaveNavigationObstacles } from './exhibition/cave/CaveCorner.ts'
+import { FloorMarks } from './exhibition/floorMarks.ts'
+import { WallTexts } from './exhibition/wallTexts.ts'
+import type { CameraBounds } from './exhibition/types.ts'
 import type { ExhibitionRoomDefinition, RoomLightingConfig } from '../rooms/types.ts'
 import { RoomNotice } from '../ui/RoomNotice.ts'
 import { SeatKeyHint } from '../ui/SeatKeyHint.ts'
 import type { OccupancyProvider } from '../services/occupancy.ts'
+import { createWallLabels } from './exhibition/debug/wallLabels.ts'
 
 /** 소파 앞 서는 자리에서 이 거리(m) 안에 있으면 키보드 안내(Space 앉기)를 띄운다 */
 const SEAT_KEY_HINT_DISTANCE = 1.0
@@ -72,6 +79,22 @@ interface PendingSeat {
   seat: CinemaSeat
 }
 
+/** 벽 글로 걸어가는 중 (도착하면 확대 화면에서 글을 연다) */
+interface PendingWallText {
+  zone: string
+  center: Vector3
+  elapsed: number
+  hasStartedTurning: boolean
+  phase: 'walking' | 'turning' | 'waiting'
+}
+
+/** 누른 벽 글: 구역 이름 · 누른 자리 · 벽이 바라보는 방향 */
+interface WallTextTarget {
+  zone: string
+  point: Vector3
+  normal: Vector3
+}
+
 interface PendingRoomIntro {
   elapsed: number
   hasStartedTurning: boolean
@@ -91,6 +114,8 @@ export class ExhibitionScene {
   private readonly artworkGallery: ArtworkGallery
   private readonly canvas: HTMLCanvasElement
   private readonly character: VisitorCharacter
+  /** 카메라가 바짝 붙으면 깨북이를 반투명하게 */
+  private readonly closeCameraFade: CloseCameraFade
   private readonly clock = new Clock()
   private readonly container: HTMLElement
   private readonly destinationMarker: DestinationMarker
@@ -110,6 +135,7 @@ export class ExhibitionScene {
   private readonly minimapCameraDirection = new Vector3()
   private readonly onArtworkSelect: (artwork: ArtworkInstance['config']) => void
   private readonly onRoomIntroSelect: (intro: RoomIntroConfig) => void
+  private readonly onWallTextSelect: (zone: string) => void
   private readonly onPortalEnter: (portal: PortalConfig) => void
   private readonly pathfinder: GridPathfinder
   private readonly portalApproach: PortalApproach
@@ -127,6 +153,9 @@ export class ExhibitionScene {
   private readonly trackLighting: TrackLighting | undefined
   /** 영상관일 때만 있음 */
   private readonly cinema: CinemaHall | undefined
+  private readonly cave: CaveCorner | undefined
+  private readonly floorMarks: FloorMarks
+  private readonly wallTexts: WallTexts
   private pendingSeat: PendingSeat | undefined
   /** 지금 앉아 있는 의자 */
   private seatedAt: CinemaSeat | undefined
@@ -142,6 +171,7 @@ export class ExhibitionScene {
   private animationFrameId: number | undefined
   private pendingViewing: PendingViewing | undefined
   private pendingRoomIntro: PendingRoomIntro | undefined
+  private pendingWallText: PendingWallText | undefined
   private pointerInteraction: PointerInteraction | undefined
 
   constructor(
@@ -152,6 +182,7 @@ export class ExhibitionScene {
     roomDefinition: ExhibitionRoomDefinition,
     onArtworkSelect: (artwork: ArtworkInstance['config']) => void,
     onRoomIntroSelect: (intro: RoomIntroConfig) => void,
+    onWallTextSelect: (zone: string) => void,
     onPortalEnter: (portal: PortalConfig) => void,
     minimapHost: HTMLElement,
     occupancyProvider: OccupancyProvider,
@@ -161,6 +192,7 @@ export class ExhibitionScene {
     this.emotionState = emotionState
     this.onArtworkSelect = onArtworkSelect
     this.onRoomIntroSelect = onRoomIntroSelect
+    this.onWallTextSelect = onWallTextSelect
     this.onPortalEnter = onPortalEnter
 
     this.renderer = new WebGLRenderer({ antialias: true })
@@ -180,8 +212,20 @@ export class ExhibitionScene {
       [
         ...getRoomPropNavigationObstacles(roomProps),
         ...(roomDefinition.cinema ? getCinemaNavigationObstacles(roomDefinition.cinema) : []),
+        ...(roomDefinition.cave ? getCaveNavigationObstacles(roomDefinition.cave) : []),
       ],
     )
+    // 마술쇼 동굴: 방(room.group) 안에 넣어서, 동굴 벽 뒤의 바닥·사진은 클릭되지 않게 한다
+    this.cave = roomDefinition.cave
+      ? new CaveCorner(roomDefinition.cave, (this.room.floor.mesh.material as MeshStandardMaterial).map ?? undefined)
+      : undefined
+    if (this.cave) this.room.group.add(this.cave.group)
+    // 바닥 '>' 안내 표시
+    this.floorMarks = new FloorMarks(roomDefinition.floorMarks ?? [])
+    this.room.group.add(this.floorMarks.group)
+    // 구역 글 벽면 (관 색 칠 + 글). 누를 수 있어서 벽 · 카메라 충돌 묶음 밖에 둔다 (소개글과 같은 방식)
+    this.wallTexts = new WallTexts(roomDefinition.wallTexts ?? [], this.room.config, roomDefinition.id.replace(/^room-/, ''))
+    this.scene.add(this.wallTexts.group)
     this.cinema = roomDefinition.cinema ? new CinemaHall(roomDefinition.cinema) : undefined
     this.frogVisual = createFrogVisitorModel(customization)
     this.character = new VisitorCharacter(
@@ -194,6 +238,7 @@ export class ExhibitionScene {
       emoteHeight: FROG_VISITOR_CONFIG.emoteHeight,
     })
     this.character.body.add(this.overheadDisplay.group)
+    this.closeCameraFade = new CloseCameraFade(this.character.root)
     this.pathfinder = new GridPathfinder(this.room.navigation, this.character.collisionRadius)
     this.character.setCollisionCheck((point) => this.pathfinder.canStandAt(point))
     this.destinationMarker = new DestinationMarker()
@@ -223,7 +268,8 @@ export class ExhibitionScene {
       this.pathfinder,
       (portal) => this.onPortalEnter(portal.config),
     )
-    this.artworkGallery = new ArtworkGallery(roomDefinition.artworks, this.room.partitionWalls, this.pathfinder)
+    // 4관 개편: 가벽뿐 아니라 바깥 벽에도 사진을 건다 (사진을 걸 면은 각 벽의 artworkSides로 정함)
+    this.artworkGallery = new ArtworkGallery(roomDefinition.artworks, [...this.room.exteriorWalls, ...this.room.partitionWalls], this.pathfinder)
     this.roomIntroGallery = new RoomIntroGallery(
       roomDefinition.intros,
       [...this.room.exteriorWalls, ...this.room.partitionWalls],
@@ -234,11 +280,15 @@ export class ExhibitionScene {
       this.renderer.capabilities.getMaxAnisotropy(),
     )
     this.roomProps = new RoomProps(roomProps, [...this.room.exteriorWalls, ...this.room.partitionWalls])
-    this.cameraOccluders = [...this.room.getCameraOccluders(), this.portals.group, this.roomProps.group]
+    this.cameraOccluders = [...this.room.getCameraOccluders(), this.portals.group, this.roomProps.group, ...(this.cave?.occluders ?? [])]
     this.trackLighting = roomDefinition.lighting?.trackLighting
       ? new TrackLighting(this.room.config, this.artworkGallery, this.roomIntroGallery)
       : undefined
     this.scene.add(this.room.group)
+    // 작업용 벽 이름표: 개발 화면(npm run dev)에서 주소 끝에 ?walls 를 붙였을 때만 보인다
+    if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('walls')) {
+      this.room.group.add(createWallLabels(this.room.config, roomDefinition.id.replace(/^room-/, '')))
+    }
     this.scene.add(this.artworkGallery.group)
     this.scene.add(this.roomIntroGallery.group)
     this.scene.add(this.portals.group)
@@ -251,7 +301,7 @@ export class ExhibitionScene {
     this.thirdPersonCamera.update(
       this.character.getCameraTarget(),
       this.cameraOccluders,
-      this.room.getCameraBounds(),
+      this.getCameraBounds(),
     )
     this.registerPointerControls()
     this.keyboardControls = new KeyboardMovementControls(this.movementInput, () => this.interactionEnabled, this.onSpaceKey)
@@ -300,6 +350,9 @@ export class ExhibitionScene {
     this.roomProps.dispose()
     this.trackLighting?.dispose()
     this.cinema?.dispose()
+    this.cave?.dispose()
+    this.floorMarks.dispose()
+    this.wallTexts.dispose()
     this.portals.dispose()
     this.minimap.dispose()
     this.renderer.dispose()
@@ -307,6 +360,11 @@ export class ExhibitionScene {
   }
 
   /** Pauses only visitor input; the scene keeps rendering beneath modal UI. */
+  /** 처음 걸린 벽 사진을 모두 불러올 때까지 기다린다 (서문 화면용) */
+  whenPhotosReady(): Promise<void> {
+    return this.artworkGallery.photosReady
+  }
+
   setInteractionEnabled(enabled: boolean): void {
     if (this.interactionEnabled === enabled) {
       return
@@ -320,6 +378,7 @@ export class ExhibitionScene {
     if (!enabled) {
       this.cancelPendingViewing()
       this.cancelPendingRoomIntro()
+      this.cancelPendingWallText()
       this.cancelPendingSeat()
       this.portalApproach.cancel()
       this.canvas.style.cursor = 'default'
@@ -338,6 +397,7 @@ export class ExhibitionScene {
   cancelInteractions(): void {
     this.cancelPendingViewing()
     this.cancelPendingRoomIntro()
+    this.cancelPendingWallText()
     this.cancelPendingSeat()
     this.portalApproach.cancel()
   }
@@ -358,6 +418,7 @@ export class ExhibitionScene {
    */
   capturePhoto(artworkId?: string): HTMLCanvasElement | undefined {
     if (this.cinema) return undefined
+    this.closeCameraFade.reset()
     const stage: PhotoStage = {
       renderer: this.renderer,
       scene: this.scene,
@@ -366,7 +427,31 @@ export class ExhibitionScene {
       occluders: this.room.getCameraOccluders(),
     }
     const artwork = artworkId ? this.artworkGallery.instances.find((item) => item.config.id === artworkId) : undefined
-    return artwork ? captureArtworkPhoto(stage, artwork) : captureFreePhoto(stage)
+    if (!artwork) return captureFreePhoto(stage)
+    return captureArtworkPhoto({ ...stage, frogStand: this.photoStandFor(artwork) }, artwork)
+  }
+
+  /**
+   * 사진 앞에 깨북이가 이미 서 있으면 그 자리 그대로, 멀리 있으면(확대 화면에서 다른 사진으로 넘긴 경우)
+   * 그 사진의 감상 자리 중 가장 정면인 곳에 잠깐 세워서 찍는다.
+   */
+  private photoStandFor(artwork: ArtworkInstance): { x: number; z: number } | undefined {
+    const frog = this.character.root.position
+    const toFrog = new Vector3(frog.x - artwork.center.x, 0, frog.z - artwork.center.z)
+    const inFront = toFrog.dot(artwork.normal)
+    const sideways = Math.abs(toFrog.x * artwork.normal.z - toFrog.z * artwork.normal.x)
+    if (inFront > 0.5 && inFront < 4.5 && sideways < 1.6) return undefined
+    const front = { x: artwork.center.x + artwork.normal.x * 2.15, z: artwork.center.z + artwork.normal.z * 2.15 }
+    let best: { x: number; z: number } | undefined
+    let bestDistance = Infinity
+    for (const spot of artwork.viewingSpots) {
+      const distance = Math.hypot(spot.position.x - front.x, spot.position.z - front.z)
+      if (distance < bestDistance) {
+        best = spot.position
+        bestDistance = distance
+      }
+    }
+    return best ?? front
   }
 
   applyCustomization(customization: FrogCustomization): void {
@@ -563,6 +648,7 @@ export class ExhibitionScene {
       if (this.portalApproach.activePortalId !== target.portal.config.id) {
         this.cancelPendingViewing()
         this.cancelPendingRoomIntro()
+        this.cancelPendingWallText()
         this.portalApproach.start(target.portal)
       }
       return
@@ -573,11 +659,25 @@ export class ExhibitionScene {
       }
       return
     }
+    if (target?.wallText) {
+      if (this.pendingWallText?.zone !== target.wallText.zone) this.startWallText(target.wallText)
+      return
+    }
 
     this.cancelPendingViewing()
     this.cancelPendingRoomIntro()
+    this.cancelPendingWallText()
     this.portalApproach.cancel()
     this.setMovementDestination()
+  }
+
+  /** 동굴 안에 있을 때는 카메라도 동굴 안에만 머문다 (입구 밖에서 들여다보는 화면이 되지 않게) */
+  private getCameraBounds(): CameraBounds {
+    const position = this.character.root.position
+    const caveBounds = this.cave?.getCameraBoundsAt(position.x, position.z)
+    // 동굴 안에서는 카메라가 벽을 피하려고 저절로 돌아가지 않게 (글을 보는 방향이 그대로 유지되도록)
+    this.thirdPersonCamera.setAutoSwingSuppressed(caveBounds !== undefined)
+    return caveBounds ?? this.room.getCameraBounds()
   }
 
   private setMovementDestination(): void {
@@ -613,6 +713,7 @@ export class ExhibitionScene {
   private startArtworkViewing(artwork: ArtworkInstance): void {
     this.portalApproach.cancel()
     this.cancelPendingRoomIntro()
+    this.cancelPendingWallText()
     this.cancelPendingViewing()
     const spot = chooseViewingSpot(artwork.viewingSpots, this.character.root.position)
     this.pendingViewing = { artwork, spot, phase: 'turning', elapsed: 0, hasStartedTurning: false }
@@ -646,6 +747,7 @@ export class ExhibitionScene {
     this.portalApproach.cancel()
     this.cancelPendingViewing()
     this.cancelPendingRoomIntro()
+    this.cancelPendingWallText()
     if (this.seatedAt) this.standUp()
     this.pendingSeat = { seat }
     const isAlreadyNear = Math.hypot(
@@ -759,6 +861,7 @@ export class ExhibitionScene {
     this.portalApproach.cancel()
     this.cancelPendingViewing()
     this.cancelPendingRoomIntro()
+    this.cancelPendingWallText()
     this.pendingRoomIntro = { intro, phase: 'turning', elapsed: 0, hasStartedTurning: false }
     const approachPoint = intro.approachPoint
     if (!approachPoint) {
@@ -782,6 +885,74 @@ export class ExhibitionScene {
     this.destinationMarker.show(approachPoint)
   }
 
+  /** 벽 글을 누르면: 누른 자리 앞(약 2m)으로 걸어가 글 쪽을 본 뒤 확대 화면에서 글을 연다 */
+  private startWallText(target: WallTextTarget): void {
+    this.portalApproach.cancel()
+    this.cancelPendingViewing()
+    this.cancelPendingRoomIntro()
+    this.cancelPendingWallText()
+    const center = new Vector3(target.point.x, Math.min(Math.max(target.point.y, 1.4), 2.4), target.point.z)
+    this.pendingWallText = { zone: target.zone, center, phase: 'turning', elapsed: 0, hasStartedTurning: false }
+    const approachPoint = [2, 1.6, 1.2]
+      .map((distance) => new Vector3(target.point.x + target.normal.x * distance, 0, target.point.z + target.normal.z * distance))
+      .find((point) => this.pathfinder.isWalkableDestination(point))
+    if (!approachPoint) {
+      this.character.clearPath()
+      this.destinationMarker.hide()
+      return
+    }
+    const isAlreadyNear = Math.hypot(
+      this.character.root.position.x - approachPoint.x,
+      this.character.root.position.z - approachPoint.z,
+    ) <= ALREADY_NEAR_DISTANCE
+    const path = isAlreadyNear ? [] : this.pathfinder.findPath(this.character.root.position, approachPoint)
+    if (isAlreadyNear || !this.character.setPath(path)) {
+      this.character.clearPath()
+      this.destinationMarker.hide()
+      return
+    }
+    this.pendingWallText.phase = 'walking'
+    this.destinationMarker.show(approachPoint)
+  }
+
+  private cancelPendingWallText(): void {
+    if (!this.pendingWallText) return
+    this.pendingWallText = undefined
+    this.character.clearPath()
+    this.destinationMarker.hide()
+  }
+
+  private updatePendingWallText(deltaSeconds: number): void {
+    const pending = this.pendingWallText
+    if (!pending) return
+    if (pending.phase === 'walking') {
+      if (!this.character.isMoving) {
+        pending.phase = 'turning'
+        pending.elapsed = 0
+        pending.hasStartedTurning = false
+      }
+      return
+    }
+    if (pending.phase === 'turning') {
+      if (!pending.hasStartedTurning) {
+        this.character.faceToward(pending.center)
+        this.thirdPersonCamera.guideToward(this.character.getCameraTarget(), pending.center)
+        pending.hasStartedTurning = true
+      }
+      pending.elapsed += deltaSeconds
+      if (this.character.isFacingTarget || pending.elapsed >= 0.8) {
+        pending.phase = 'waiting'
+        pending.elapsed = 0
+      }
+      return
+    }
+    pending.elapsed += deltaSeconds
+    if (pending.elapsed >= 0.35) {
+      this.pendingWallText = undefined
+      this.onWallTextSelect(pending.zone)
+    }
+  }
+
   private cancelPendingRoomIntro(): void {
     if (!this.pendingRoomIntro) return
     this.pendingRoomIntro = undefined
@@ -799,19 +970,22 @@ export class ExhibitionScene {
   }
 
   /** Interactive foreground content is valid only when rendered in front of structural room geometry. */
-  private getInteractiveTargetAtRay(): { artwork?: ArtworkInstance; portal?: PortalInstance; roomIntro?: RoomIntroInstance; seat?: CinemaSeat } | undefined {
+  private getInteractiveTargetAtRay(): { artwork?: ArtworkInstance; portal?: PortalInstance; roomIntro?: RoomIntroInstance; seat?: CinemaSeat; wallText?: WallTextTarget } | undefined {
     const artworkHit = this.raycaster.intersectObject(this.artworkGallery.group, true)[0]
     const portalHit = this.raycaster.intersectObject(this.portals.group, true)[0]
     const roomIntroHit = this.raycaster.intersectObject(this.roomIntroGallery.group, true)[0]
+    const wallTextHit = this.raycaster.intersectObject(this.wallTexts.group, true)[0]
     const roomHit = this.raycaster.intersectObject(this.room.group, true)[0]
     const isInFrontOfRoom = (distance: number): boolean => !roomHit || distance < roomHit.distance
-    const targets: Array<{ distance: number; target: { artwork?: ArtworkInstance; portal?: PortalInstance; roomIntro?: RoomIntroInstance; seat?: CinemaSeat } }> = []
+    const targets: Array<{ distance: number; target: { artwork?: ArtworkInstance; portal?: PortalInstance; roomIntro?: RoomIntroInstance; seat?: CinemaSeat; wallText?: WallTextTarget } }> = []
     const artwork = artworkHit && isInFrontOfRoom(artworkHit.distance) ? this.artworkGallery.getArtworkFromObject(artworkHit.object) : undefined
     const portal = portalHit && isInFrontOfRoom(portalHit.distance) ? this.portals.getPortalFromObject(portalHit.object) : undefined
     const roomIntro = roomIntroHit && isInFrontOfRoom(roomIntroHit.distance) ? this.roomIntroGallery.getIntroFromObject(roomIntroHit.object) : undefined
     if (artwork && artworkHit) targets.push({ distance: artworkHit.distance, target: { artwork } })
     if (portal && portalHit) targets.push({ distance: portalHit.distance, target: { portal } })
     if (roomIntro && roomIntroHit) targets.push({ distance: roomIntroHit.distance, target: { roomIntro } })
+    const wallText = wallTextHit && isInFrontOfRoom(wallTextHit.distance) ? this.wallTexts.getTextFromObject(wallTextHit.object) : undefined
+    if (wallText && wallTextHit) targets.push({ distance: wallTextHit.distance, target: { wallText: { ...wallText, point: wallTextHit.point.clone() } } })
     if (this.cinema) {
       const seatHit = this.raycaster.intersectObject(this.cinema.group, true).find((hit) => this.cinema?.getSeatFromObject(hit.object))
       const seat = seatHit && isInFrontOfRoom(seatHit.distance) ? this.cinema.getSeatFromObject(seatHit.object) : undefined
@@ -843,6 +1017,7 @@ export class ExhibitionScene {
     this.destinationMarker.update(deltaSeconds)
     this.updatePendingViewing(deltaSeconds)
     this.updatePendingRoomIntro(deltaSeconds)
+    this.updatePendingWallText(deltaSeconds)
     this.updatePendingSeat()
     this.updateSeatKeyHint()
     this.portalApproach.update(deltaSeconds)
@@ -852,9 +1027,10 @@ export class ExhibitionScene {
     this.thirdPersonCamera.update(
       this.character.getCameraTarget(),
       this.cameraOccluders,
-      this.room.getCameraBounds(),
+      this.getCameraBounds(),
       deltaSeconds,
     )
+    this.closeCameraFade.update(this.thirdPersonCamera.currentDistance)
     this.thirdPersonCamera.camera.getWorldDirection(this.minimapCameraDirection)
     this.minimap.update({
       cameraDirection: this.minimapCameraDirection,

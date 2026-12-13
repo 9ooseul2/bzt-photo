@@ -77,5 +77,5 @@ export const VIDEO_ROOM_CINEMA: CinemaConfig = {
 }
 
 export const VIDEO_ROOM_PORTALS: readonly PortalConfig[] = [
-  { id: 'to-room-2', wallId: 'video-wall-south', offsetX: -4.6, label: '전시실 2', action: 'go-to-room', targetRoomId: 'room-2' },
+  { id: 'to-room-4', wallId: 'video-wall-south', offsetX: -4.6, label: '4관 · 세계', action: 'go-to-room', targetRoomId: 'room-4' },
 ]

@@ -1,85 +1,97 @@
+import type { WallTextConfig } from '../../scenes/exhibition/wallTexts.ts'
 import type { ArtworkConfig } from '../../scenes/exhibition/artworks/types.ts'
-import type { RoomIntroConfig } from '../../scenes/exhibition/roomIntro/types.ts'
-import type { RoomPropConfig } from '../../scenes/exhibition/props/types.ts'
-import type { RoomAppearanceConfig, RoomLightingConfig } from '../types.ts'
+import { photoMosaic, photoRow, zonePhotos } from '../shared/photoLayout.ts'
+import { PARTITION_A, PARTITION_B, WALL_EAST, WALL_NORTH, WALL_SOUTH } from './room2Config.ts'
 
-export const ROOM_2_APPEARANCE: RoomAppearanceConfig = {
-  wallColor: '#f4f3ef',
-  ceilingColor: '#f2f1ec',
-  floorColor: '#3a3a3c',
-  floorRoughness: 0.95,
-}
+/** 모자이크 사진 사이 간격(m) */
+const GAP = 0.06
 
-export const ROOM_2_LIGHTING: RoomLightingConfig = {
-  background: '#515255',
-  hemisphere: { sky: '#fff6e8', ground: '#756f67', intensity: 0.7 },
-  keyLight: { color: '#fff4dc', intensity: 1.05, castShadow: false },
-  trackLighting: true,
-}
-
-/** Eight reused samples, distributed as two works on each visible partition face. */
+/** 2관 사진 59장 (자유독서 19 · 필사 22 · 통제 13 · AI와 사랑 5). 위치 숫자는 평면도 좌표(가로 벽 = x, 세로 벽 = z, 단위 m) */
 export const ROOM_2_ARTWORKS: readonly ArtworkConfig[] = [
-  {
-    id: 'room2-a-back-01', imageUrl: '/images/artworks/sample-01.jpg', title: '샘플 빛의 결', artist: '샘플 작가 A',
-    comment: '벽을 따라 움직이는 오후의 빛을 담은 샘플 작품입니다.',
-    placement: { wallId: 'room2-partition-a', side: 'back', offsetX: -7.2 }, width: 1.9, frameStyle: 'thin-wood',
-  },
-  {
-    id: 'room2-a-back-02', imageUrl: '/images/artworks/sample-02.jpg', title: '샘플 산책', artist: '샘플 작가 B',
-    comment: '느린 발걸음과 계절의 색을 위한 샘플 설명입니다.',
-    placement: { wallId: 'room2-partition-a', side: 'back', offsetX: -2.4 }, width: 1.75, frameStyle: 'none',
-  },
-  {
-    id: 'room2-a-front-03', imageUrl: '/images/artworks/sample-03.jpg', title: '샘플 정물', artist: '샘플 작가 C',
-    comment: '작고 고요한 사물을 바라보는 샘플 작품입니다.',
-    placement: { wallId: 'room2-partition-a', side: 'front', offsetX: -6.1 }, width: 1.9, frameStyle: 'thin-wood',
-  },
-  {
-    id: 'room2-a-front-04', imageUrl: '/images/artworks/sample-04.jpg', title: '샘플의 창', artist: '샘플 작가 D',
-    comment: '창가의 공기와 그림자를 기록한 샘플 작품입니다.',
-    placement: { wallId: 'room2-partition-a', side: 'front', offsetX: 0.2 }, width: 1.8, frameStyle: 'none',
-  },
-  {
-    id: 'room2-b-back-05', imageUrl: '/images/artworks/sample-05.jpg', title: '샘플 물결', artist: '샘플 작가 E',
-    comment: '반복되는 선과 잔잔한 리듬을 담은 샘플입니다.',
-    placement: { wallId: 'room2-partition-b', side: 'back', offsetX: -5.4 }, width: 1.8, frameStyle: 'thin-wood',
-  },
-  {
-    id: 'room2-b-back-06', imageUrl: '/images/artworks/sample-06.jpg', title: '샘플 밤의 온도', artist: '샘플 작가 F',
-    comment: '어두운 색 사이의 온기를 관찰하는 샘플 작품입니다.',
-    placement: { wallId: 'room2-partition-b', side: 'back', offsetX: 2.1 }, width: 1.8, frameStyle: 'none',
-  },
-  {
-    id: 'room2-b-front-07', imageUrl: '/images/artworks/sample-07.jpg', title: '샘플 들판', artist: '샘플 작가 G',
-    comment: '넓은 여백과 낮은 수평선을 가진 샘플 작품입니다.',
-    placement: { wallId: 'room2-partition-b', side: 'front', offsetX: -5.2 }, width: 1.85, frameStyle: 'thin-wood',
-  },
-  {
-    id: 'room2-b-front-08', imageUrl: '/images/artworks/sample-08.jpg', title: '샘플 편지', artist: '샘플 작가 H',
-    comment: '남겨진 문장과 손끝의 시간을 상상하는 샘플입니다.',
-    placement: { wallId: 'room2-partition-b', side: 'front', offsetX: 3.1 }, width: 1.75, frameStyle: 'none',
-  },
+  // 2-1 자유독서 (19): 첫 통로 북쪽 벽 6장 (서쪽 끝 0–4m는 글) → 동쪽 벽 5.8–9.7m 모자이크 13장 (0–5m는 글, 3줄로 높이 3m)
+  // 12-13: 통제(2-3)에 잘못 들어가 있던 자유독서 사진 13장을 2-1-07~19로 이름을 바꿔 옮김. 동쪽 벽 z = 벽 왼쪽 끝부터 m − 8
+  ...photoRow(zonePhotos('2-1', 1, 6), WALL_NORTH, 'front', [-5.6, -3.7, -1.8, 0.1, 2.0, 3.9]),
+  ...photoMosaic(zonePhotos('2-1', 7, 19), WALL_EAST, 'back', { center: -0.25, centerHeight: 2.75, width: 3.9, height: 3.0, gap: GAP }),
+  // 2-2 필사 (22): 위 가벽 남쪽 면, 모자이크 (캡처 검정 테두리만 잘라 냄)
+  ...photoMosaic(zonePhotos('2-2', 1, 22), PARTITION_A, 'front', { center: -2.7, centerHeight: 2.65, width: 7.2, height: 2.6, gap: GAP }),
+  // 2-3 통제 (13): "연구 보드" 모자이크 2벽 — 마지막 통로에서 먼저 보이는 남쪽 벽 7장 → 아래 가벽 남쪽 면 6장
+  // 자리(가운데)와 높이 2.6m는 그대로, 사진이 줄어든 만큼 폭을 줄여 두 줄로 꽉 채움 (예전 6.4 · 6.2m)
+  ...photoMosaic(zonePhotos('2-3', 1, 7), WALL_SOUTH, 'back', { center: -6.75, centerHeight: 2.65, width: 4.2, height: 2.6, gap: GAP }),
+  ...photoMosaic(zonePhotos('2-3', 8, 13), PARTITION_B, 'front', { center: 0.35, centerHeight: 2.65, width: 3.5, height: 2.6, gap: GAP }),
+  // 2-4 AI와 사랑 (5): 출구 바로 앞 — 아래 가벽 동쪽 3장 + 남쪽 벽 2장
+  ...photoRow(zonePhotos('2-4', 1, 3), PARTITION_B, 'front', [5.6, 7.3, 9.0]),
+  ...photoRow(zonePhotos('2-4', 4, 5), WALL_SOUTH, 'back', [7.0, 8.8]),
 ]
 
-export const ROOM_2_INTROS: readonly RoomIntroConfig[] = [
+/** 2관 벽 글 (B안: 관 색 주황 #f47523으로 칠하고 검정 글씨). 위치는 시트 「벽 이름표 · 글 배치」 */
+export const ROOM_2_WALL_TEXTS: WallTextConfig[] = [
+  // 2-1 자유독서 ①: 북쪽 벽 0–4m (1관에서 들어오자마자 왼쪽, 자유독서 사진 앞) = 제목 + 차례 ~ 3장
   {
-    id: 'room2-introduction',
-    roomName: '전시실 2',
-    title: '낮은 불빛 아래에서',
+    id: 'room2-2-1',
+    face: '2-북벽',
+    from: 0,
+    to: 4,
+    paint: '#f47523',
+    textColor: '#111111',
+    zone: '2-1 자유독서',
+    title: '책 읽는 사람들의 비일상적 독서시간',
+    columns: 1,
+    bodySize: 0.13,
+    top: 4.6,
     paragraphs: [
-      '이곳은 조금 더 어둡고, 조금 더 가까운 방입니다. 천장의 작은 조명들이 사진 한 장 한 장을 비추고, 그 사이의 공간은 조용히 그늘 속에 남겨 두었습니다.',
-      '책장에 꽂힌 책처럼, 이 방의 사진들은 펼쳐 보기 전까지는 제 이야기를 다 들려주지 않습니다. 빛이 고인 자리마다 잠시 멈추어, 한 장씩 천천히 넘겨 보세요.',
-      '복도를 따라 걷다 보면 길은 몇 번 꺾입니다. 서두를 필요는 없습니다. 마지막 모퉁이 끝에는 오늘의 감상을 남길 수 있는 문이 기다리고 있습니다.',
+      { heading: '차례' },
+      { heading: '1장 · 착석 — 7쪽' },
+      '목요일 7시. 8인용 테이블 아무 구석. 도착한 순서대로 자리 잡는다.',
+      { heading: '2장 · 한 시간의 독서 — 15쪽' },
+      '가져온 책을 읽는다. 가져온 책을 다 읽은 사람은 서재에 있던 새로운 책을 꺼내 읽는다.',
+      { heading: '3장 · 가져온 책 이야기 — 27쪽' },
+      '독서 이후, 대화를 나눈다. 이 세상에 존재하는지도 몰랐던 책들을 처음 보는 사람들로부터 소개받는다.',
+      '"요즘 뭐 읽지?" 혹은 "뭐가 재밌지?"와 같은 책 추천의 시간이기도 하고, 이런 책은 어떤 유형의 사람들이 재미있어 하는구나를 알 수 있는 시간이기도 하다.',
     ],
-    placement: { wallId: 'room2-wall-north', offsetX: -7, centerHeight: 3.2 },
-    width: 3.45,
+    // 인용 출처: 이 면 아래에 작게
+    source: '@ 원문 : 260917 비서재 자유독서 후기 https://shorturl.at/9R6LE',
   },
-]
-
-export const ROOM_2_PROPS: readonly RoomPropConfig[] = [
-  { id: 'room2-bookshelf-black', kind: 'bookshelf-black', position: { x: -1, z: -11.62 } },
-  { id: 'room2-notes-north', kind: 'wall-notes', wallId: 'room2-wall-north', offsetX: 3.2, centerHeight: 3.15 },
-  { id: 'room2-bookshelf-white', kind: 'bookshelf-white', position: { x: -6, z: 11.62 } },
-  { id: 'room2-notes-south', kind: 'wall-notes', wallId: 'room2-wall-south', offsetX: 1.8, centerHeight: 3.15 },
-  { id: 'room2-floor-lamp', kind: 'floor-lamp', position: { x: 11.75, z: 10.9 } },
+  // 2-1 자유독서 ②: 동쪽 벽 0–5m (첫째 통로 끝, 걸어오며 정면) = 4장 · 5장
+  {
+    id: 'room2-2-1-b',
+    face: '2-동벽',
+    from: 0,
+    to: 5,
+    paint: '#f47523',
+    textColor: '#111111',
+    zone: '2-1 자유독서',
+    title: '',
+    columns: 2,
+    bodySize: 0.13,
+    top: 4.6,
+    paragraphs: [
+      { heading: '4장 · 어느 목요일의 일곱 사람 — 41쪽' },
+      '26년 9월 17일. 책장 파먹기를 하고 있다는 효원씨는 소설책을, 감자를 좋아한다는 감자씨는 “이유 없이 친구의 얼굴을 후려쳐도 되느냐”는 질문으로 시작되는 철학책을 들고 왔다. 지연씨는 자신을 닮은 다정한 마음을 그린 소설집을 읽었으며, 여울씨가 들고 온 베스트셀러에는 이 날 옆사람의 이름(미도리)과 동일한 이름을 가진 주인공이 등장했다. 그 동명이인의 미도리씨는 나로는 안 될 것 같을 때 책을 읽으며 조금씩 새로워진다는 한 수필가의 책을 소개했다.',
+      '스미스씨는 전날 완독을 하는 바람에 서재에 있던 새로운 책을 읽은, 반면 바트씨는 도서관 반납 직전의 대만 소설을 들고 오기도 했다. 이 날의 호스트였던 투단씨는 추리소설을 들고 왔는데 그날 투단씨의 필통에는 미도리라는 이름이 적힌 브랜드 라벨이 붙어있었다. (투단씨는 이 공교로움을 크게 신비해했다.)',
+      { heading: '5장 · 자기만의 작은 세계 — 53쪽' },
+      '좋아하는 책 이야기를 하는 사람들에게는 자기만의 작은 세계가 있다. 그 세계를 별다른 의심 없이 진지하게 살아가는 마음도. 세상의 복잡함과는 무관하게 자기만의 작은 세계, 독서의 기쁨을 성실하게 돌보는 사람들이 이곳에 있다.',
+    ],
+  },
+  // 2-3 통제: 서쪽 벽 0–10m (둘째 통로 끝에서 꺾이는 벽, 남쪽 코너부터)
+  {
+    id: 'room2-2-3',
+    face: '2-서벽',
+    from: 0,
+    to: 10,
+    paint: '#f47523',
+    textColor: '#111111',
+    zone: '2-3 통제',
+    title: '통제형 인간에 관한 연구',
+    bodySize: 0.13,
+    top: 4.6,
+    paragraphs: [
+      '연구자 지연 · 비서재 과학세션',
+      '실험 일시 : 26년 8–9월',
+      '연구 질문 : 스스로를 "통제형 인간"이라고 생각해 본 적 있는가? 계획과 다르게 흘러가는 상황, 내 마음과 다르게 움직이는 관계. 그중에서도 사랑하는 사람이 내 마음과 다르게 움직일 때, 우리는 왜 그토록 붙잡고 싶어질까? 통제는 사랑의 반대편에 있을까, 혹은 사랑의 뒷면일까?',
+      '가설과 결과 : 진화인류학자 애나 마친은 통제를 "사랑의 뒷면"이라 표현한다. 애착 대상에게 질투심을 느끼고 통제욕을 갖는 건 자연스러운 현상. 통제권을 행사하려 하는 건 진화한 생물학적 본능. 흥미롭게도 선택권이 있고 통제하고 있다 느낄 때 뇌에서는 보상회로가 활성화되고, 통제권을 잃을 때는 위기 상황으로 간주한다고 한다.',
+      "함께한 분들 대부분이 스스로를 '통제형 인간'으로 여겼다. 그래서 우리는 그 성질을 긍정하는 것에서 출발했다. 다만 과학이 이처럼 명료한 설명을 제공하더라도, 이분법적 결론으로만 이어지는 건 아니었다. 우리는 관계에서의 통제를 이야기할 때 모두 지난 관계를 되짚어 보았다. 나란히 생각에 잠겼다가 고해성사를 한바탕 했다. 그리고 결국 중요한 건 주관적인 통제감(perceived control)이라는 데에 이르렀고, 객관적으로 통제할 수 없는 상황에서 스스로 주관적 통제감을 회복하는 방법들을 나누었다.",
+      '후속 실험 : 주관적 통제감을 높이기 위한 사소한 실천으로, 뽑기로 정한 미션을 수행해보자는 즉흥 과제가 생겼다. 연구자는 어설프지만 요리 비슷한 것을 시도했다.',
+      '결론 : 통제는 사랑의 반대편이 아니라 뒷면에 가까웠다. 그러므로 자기 자신에게 과도한 스트레스가 되지 않고, 사랑하는 사람들을 괴롭히지 않는 선에서 스스로를 긍정해보기로 하자. 그것은 어렵고 또 지난 하겠지만 통제감을 회복하는 시도가 우리 삶의 작은 환기구가 되기를. 그 틈으로 들어온 바람이, 사랑하는 사람을 조금 덜 붙잡고 조금 더 바라보게 해주기를.',
+    ],
+  },
 ]

@@ -1,3 +1,6 @@
+import type { WallTextConfig } from '../scenes/exhibition/wallTexts.ts'
+import type { FloorMarkSpot } from '../scenes/exhibition/floorMarks.ts'
+import type { CaveConfig } from '../scenes/exhibition/cave/CaveCorner.ts'
 import type { ArtworkConfig } from '../scenes/exhibition/artworks/types.ts'
 import type { ExhibitionRoomConfig } from '../scenes/exhibition/types.ts'
 import type { RoomIntroConfig } from '../scenes/exhibition/roomIntro/types.ts'
@@ -11,6 +14,8 @@ export interface RoomAppearanceConfig {
   ceilingColor: string
   floorColor: string
   floorRoughness: number
+  /** 'loop': 루프 카펫 질감 (코드로 만든 무늬, 이미지 파일 없음). 없으면 단색 바닥 */
+  floorTexture?: 'loop'
 }
 
 /** Optional room-level illumination. A defined room controls whether it has a key light. */
@@ -45,4 +50,10 @@ export interface ExhibitionRoomDefinition {
   props?: readonly RoomPropConfig[]
   /** 영상관: 스크린과 의자 */
   cinema?: CinemaConfig
+  /** 마술쇼 동굴 같은 작은 안쪽 방 */
+  cave?: CaveConfig
+  /** 바닥 '>' 안내 표시 위치 */
+  floorMarks?: readonly FloorMarkSpot[]
+  /** 구역 글 벽면 (관 색으로 칠한 구간 + 글) */
+  wallTexts?: readonly WallTextConfig[]
 }
