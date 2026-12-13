@@ -1,20 +1,23 @@
 import type { WallTextConfig } from '../../scenes/exhibition/wallTexts.ts'
 import type { ArtworkConfig } from '../../scenes/exhibition/artworks/types.ts'
 import { photoMosaic, photoRow, zonePhotos } from '../shared/photoLayout.ts'
-import { PARTITION_A, PARTITION_B, WALL_NORTH, WALL_SOUTH } from './room2Config.ts'
+import { PARTITION_A, PARTITION_B, WALL_EAST, WALL_NORTH, WALL_SOUTH } from './room2Config.ts'
 
 /** 모자이크 사진 사이 간격(m) */
 const GAP = 0.06
 
-/** 2관 사진 59장. 위치 숫자는 평면도 좌표(가로 벽 = x, 세로 벽 = z, 단위 m) */
+/** 2관 사진 59장 (자유독서 19 · 필사 22 · 통제 13 · AI와 사랑 5). 위치 숫자는 평면도 좌표(가로 벽 = x, 세로 벽 = z, 단위 m) */
 export const ROOM_2_ARTWORKS: readonly ArtworkConfig[] = [
-  // 2-1 자유독서 (6): 첫 통로 북쪽 벽 (서쪽 끝 남는 자리는 ②단계 글 벽면)
+  // 2-1 자유독서 (19): 첫 통로 북쪽 벽 6장 (서쪽 끝 0–4m는 글) → 동쪽 벽 5.8–9.7m 모자이크 13장 (0–5m는 글, 3줄로 높이 3m)
+  // 12-13: 통제(2-3)에 잘못 들어가 있던 자유독서 사진 13장을 2-1-07~19로 이름을 바꿔 옮김. 동쪽 벽 z = 벽 왼쪽 끝부터 m − 8
   ...photoRow(zonePhotos('2-1', 1, 6), WALL_NORTH, 'front', [-5.6, -3.7, -1.8, 0.1, 2.0, 3.9]),
+  ...photoMosaic(zonePhotos('2-1', 7, 19), WALL_EAST, 'back', { center: -0.25, centerHeight: 2.75, width: 3.9, height: 3.0, gap: GAP }),
   // 2-2 필사 (22): 위 가벽 남쪽 면, 모자이크 (캡처 검정 테두리만 잘라 냄)
   ...photoMosaic(zonePhotos('2-2', 1, 22), PARTITION_A, 'front', { center: -2.7, centerHeight: 2.65, width: 7.2, height: 2.6, gap: GAP }),
-  // 2-3 통제 (26): "연구 보드" 모자이크 2벽 — 마지막 통로에서 먼저 보이는 남쪽 벽 14장 → 아래 가벽 남쪽 면 12장
-  ...photoMosaic(zonePhotos('2-3', 1, 14), WALL_SOUTH, 'back', { center: -6.75, centerHeight: 2.65, width: 6.4, height: 2.6, gap: GAP }),
-  ...photoMosaic(zonePhotos('2-3', 15, 26), PARTITION_B, 'front', { center: 0.35, centerHeight: 2.65, width: 6.2, height: 2.6, gap: GAP }),
+  // 2-3 통제 (13): "연구 보드" 모자이크 2벽 — 마지막 통로에서 먼저 보이는 남쪽 벽 7장 → 아래 가벽 남쪽 면 6장
+  // 자리(가운데)와 높이 2.6m는 그대로, 사진이 줄어든 만큼 폭을 줄여 두 줄로 꽉 채움 (예전 6.4 · 6.2m)
+  ...photoMosaic(zonePhotos('2-3', 1, 7), WALL_SOUTH, 'back', { center: -6.75, centerHeight: 2.65, width: 4.2, height: 2.6, gap: GAP }),
+  ...photoMosaic(zonePhotos('2-3', 8, 13), PARTITION_B, 'front', { center: 0.35, centerHeight: 2.65, width: 3.5, height: 2.6, gap: GAP }),
   // 2-4 AI와 사랑 (5): 출구 바로 앞 — 아래 가벽 동쪽 3장 + 남쪽 벽 2장
   ...photoRow(zonePhotos('2-4', 1, 3), PARTITION_B, 'front', [5.6, 7.3, 9.0]),
   ...photoRow(zonePhotos('2-4', 4, 5), WALL_SOUTH, 'back', [7.0, 8.8]),
@@ -22,17 +25,17 @@ export const ROOM_2_ARTWORKS: readonly ArtworkConfig[] = [
 
 /** 2관 벽 글 (B안: 관 색 주황 #f47523으로 칠하고 검정 글씨). 위치는 시트 「벽 이름표 · 글 배치」 */
 export const ROOM_2_WALL_TEXTS: WallTextConfig[] = [
-  // 2-1 자유독서: 동쪽 벽 0–10m (첫째 통로 끝에서 꺾이는 벽). 0–5m = 차례 ~ 3장, 5–10m = 4장 · 5장
+  // 2-1 자유독서 ①: 북쪽 벽 0–4m (1관에서 들어오자마자 왼쪽, 자유독서 사진 앞) = 제목 + 차례 ~ 3장
   {
     id: 'room2-2-1',
-    face: '2-동벽',
+    face: '2-북벽',
     from: 0,
-    to: 10,
+    to: 4,
     paint: '#f47523',
     textColor: '#111111',
     zone: '2-1 자유독서',
     title: '책 읽는 사람들의 비일상적 독서시간',
-    columns: 4,
+    columns: 1,
     bodySize: 0.13,
     top: 4.6,
     paragraphs: [
@@ -44,15 +47,30 @@ export const ROOM_2_WALL_TEXTS: WallTextConfig[] = [
       { heading: '3장 · 가져온 책 이야기 — 27쪽' },
       '독서 이후, 대화를 나눈다. 이 세상에 존재하는지도 몰랐던 책들을 처음 보는 사람들로부터 소개받는다.',
       '"요즘 뭐 읽지?" 혹은 "뭐가 재밌지?"와 같은 책 추천의 시간이기도 하고, 이런 책은 어떤 유형의 사람들이 재미있어 하는구나를 알 수 있는 시간이기도 하다.',
-      { columnBreak: true },
+    ],
+    // 인용 출처: 이 면 아래에 작게
+    source: '@ 원문 : 260917 비서재 자유독서 후기 https://shorturl.at/9R6LE',
+  },
+  // 2-1 자유독서 ②: 동쪽 벽 0–5m (첫째 통로 끝, 걸어오며 정면) = 4장 · 5장
+  {
+    id: 'room2-2-1-b',
+    face: '2-동벽',
+    from: 0,
+    to: 5,
+    paint: '#f47523',
+    textColor: '#111111',
+    zone: '2-1 자유독서',
+    title: '',
+    columns: 2,
+    bodySize: 0.13,
+    top: 4.6,
+    paragraphs: [
       { heading: '4장 · 어느 목요일의 일곱 사람 — 41쪽' },
       '26년 9월 17일. 책장 파먹기를 하고 있다는 효원씨는 소설책을, 감자를 좋아한다는 감자씨는 “이유 없이 친구의 얼굴을 후려쳐도 되느냐”는 질문으로 시작되는 철학책을 들고 왔다. 지연씨는 자신을 닮은 다정한 마음을 그린 소설집을 읽었으며, 여울씨가 들고 온 베스트셀러에는 이 날 옆사람의 이름(미도리)과 동일한 이름을 가진 주인공이 등장했다. 그 동명이인의 미도리씨는 나로는 안 될 것 같을 때 책을 읽으며 조금씩 새로워진다는 한 수필가의 책을 소개했다.',
       '스미스씨는 전날 완독을 하는 바람에 서재에 있던 새로운 책을 읽은, 반면 바트씨는 도서관 반납 직전의 대만 소설을 들고 오기도 했다. 이 날의 호스트였던 투단씨는 추리소설을 들고 왔는데 그날 투단씨의 필통에는 미도리라는 이름이 적힌 브랜드 라벨이 붙어있었다. (투단씨는 이 공교로움을 크게 신비해했다.)',
       { heading: '5장 · 자기만의 작은 세계 — 53쪽' },
       '좋아하는 책 이야기를 하는 사람들에게는 자기만의 작은 세계가 있다. 그 세계를 별다른 의심 없이 진지하게 살아가는 마음도. 세상의 복잡함과는 무관하게 자기만의 작은 세계, 독서의 기쁨을 성실하게 돌보는 사람들이 이곳에 있다.',
     ],
-    // 인용 출처: 왼쪽 면(0–5m) 아래에 작게
-    source: '@ 원문 : 260917 비서재 자유독서 후기 https://shorturl.at/9R6LE',
   },
   // 2-3 통제: 서쪽 벽 0–10m (둘째 통로 끝에서 꺾이는 벽, 남쪽 코너부터)
   {

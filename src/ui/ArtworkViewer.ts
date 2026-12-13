@@ -199,7 +199,20 @@ export class ArtworkViewer {
     this.reading.append(heading)
     for (const paragraph of text.paragraphs) {
       const element = document.createElement(typeof paragraph === 'string' ? 'p' : 'h3')
-      element.textContent = typeof paragraph === 'string' ? paragraph : paragraph.heading
+      if (typeof paragraph === 'string') {
+        // ~~삭선~~ 부분은 가운데 줄 (원문 그대로)
+        paragraph.split('~~').forEach((part, index) => {
+          if (index % 2 === 1) {
+            const struck = document.createElement('s')
+            struck.textContent = part
+            element.append(struck)
+          } else {
+            element.append(part)
+          }
+        })
+      } else {
+        element.textContent = paragraph.heading
+      }
       this.reading.append(element)
     }
     if (text.source) {

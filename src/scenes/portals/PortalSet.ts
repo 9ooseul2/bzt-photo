@@ -90,6 +90,10 @@ export class PortalSet {
   }
 
   private addPortal(config: PortalConfig, wall: ExhibitionWall | undefined, pathfinder: GridPathfinder): void {
+    if (config.placement) {
+      this.addPlacedPortal(config, config.placement, pathfinder)
+      return
+    }
     if (!wall) {
       console.warn(`Portal "${config.id}" references a missing wall and was skipped.`)
       return
@@ -117,6 +121,20 @@ export class PortalSet {
     door.group.quaternion.setFromUnitVectors(FORWARD, interiorNormal)
     this.group.add(door.group)
 
+    const facingPoint = position.clone().setY(PORTAL_HEIGHT / 2)
+    const approachPoint = this.findApproachPoint(position, interiorNormal, pathfinder)
+    if (!approachPoint) console.warn(`Portal "${config.id}" has no walkable approach point.`)
+    this.portals.set(config.id, { config, door, facingPoint, approachPoint })
+  }
+
+  /** 전시실 벽이 아닌 곳(동굴 안벽 등)에 위치와 방향을 직접 받아 문을 놓는다 */
+  private addPlacedPortal(config: PortalConfig, placement: NonNullable<PortalConfig['placement']>, pathfinder: GridPathfinder): void {
+    const interiorNormal = new Vector3(placement.facing.x, 0, placement.facing.z).normalize()
+    const position = new Vector3(placement.x, 0, placement.z).addScaledVector(interiorNormal, PORTAL_WALL_GAP)
+    const door = new PortalDoor(config)
+    door.group.position.copy(position)
+    door.group.quaternion.setFromUnitVectors(FORWARD, interiorNormal)
+    this.group.add(door.group)
     const facingPoint = position.clone().setY(PORTAL_HEIGHT / 2)
     const approachPoint = this.findApproachPoint(position, interiorNormal, pathfinder)
     if (!approachPoint) console.warn(`Portal "${config.id}" has no walkable approach point.`)

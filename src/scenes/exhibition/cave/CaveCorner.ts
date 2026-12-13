@@ -50,6 +50,13 @@ export interface CaveConfig {
   wallText: { zone: string; titleLines: readonly string[]; intro: string; rules: readonly string[] }
   /** 동굴 안 기본 밝기 (1 = 방과 같음, 0.2 = 은은한 빛을 20%만) */
   ambient: number
+  /**
+   * 바깥 흰 껍질만 새 벽 쪽으로 방 벽까지 늘릴 때: 새 옆벽 바깥에서 방 벽 면까지 거리(m).
+   * 안쪽 방은 그대로, 늘어난 부분은 막힌 덩어리 (그 쪽 둥근 세로 모서리는 없어지고 앞 위 모서리만 둥글게)
+   */
+  outerTo?: number
+  /** 새 옆벽 안쪽에 문(다른 관으로 가는 문)이 있을 때 그 가운데의 로컬 z → 그쪽 안쪽 모서리는 곧게 + 문 쪽에 은은한 조명 */
+  exitDoorZ?: number
 }
 
 const WALL = '#f4f1ea'
@@ -82,9 +89,11 @@ function toWorld(cave: CaveConfig, x: number, z: number): { x: number; z: number
 
 /** 앞벽이 놓이는 x 범위 (새 벽 쪽은 벽 두께까지, 원래 벽 쪽은 그 안으로 살짝) */
 function frontSpan(cave: CaveConfig): { xa: number; xb: number } {
+  // 바깥 껍질을 방 벽까지 늘리면 새 벽 쪽 끝도 그 벽 안으로 살짝 밀어 넣는다
+  const newEnd = cave.outerTo !== undefined ? cave.outerTo + TUCK : WALL_T
   return {
-    xa: cave.newSide === 'left' ? -WALL_T : -TUCK,
-    xb: cave.newSide === 'right' ? cave.width + WALL_T : cave.width + TUCK,
+    xa: cave.newSide === 'left' ? -newEnd : -TUCK,
+    xb: cave.newSide === 'right' ? cave.width + newEnd : cave.width + TUCK,
   }
 }
 
@@ -209,7 +218,11 @@ export class CaveCorner {
     const { width: W, depth: D, height: H, door, newSide } = this.cave
     const outer = this.track(new MeshStandardMaterial({ color: WALL, roughness: 0.9 }))
     const outerSkin = this.track(new MeshStandardMaterial({ color: WALL, roughness: 0.9, side: DoubleSide }))
-    const { xb } = frontSpan(this.cave)
+    const { xa: spanA, xb: spanB } = frontSpan(this.cave)
+    // 아래 계산은 새 벽이 왼쪽(x 0)인 기준으로 하고 mx로 뒤집는다: 원래 벽 쪽 끝 xb, 새 벽 쪽 바깥 끝 xOut(음수)
+    const xb = newSide === 'left' ? spanB : W - spanA
+    const xOut = newSide === 'left' ? spanA : W - spanB
+    const extended = this.cave.outerTo !== undefined
     const doorL = door.center - door.width / 2
     const doorR = door.center + door.width / 2
     const T = WALL_T
@@ -226,13 +239,16 @@ export class CaveCorner {
     const at = (x: number, y: number, z: number) => new Vector3(mx(x), y, z)
 
     // 곧은 부분: 앞벽(입구 양옆 + 입구 위), 새 옆벽 — 둥글게 꺾이는 높이(yA)까지만
-    const frontL = { a: cx, b: doorL }
+    // 껍질을 늘렸으면 앞벽이 새 벽 쪽 방 벽까지 이어진다 (둥근 세로 모서리 없음)
+    const frontL = { a: extended ? xOut : cx, b: doorL }
     const frontR = { a: doorR, b: xb }
     const frontZ = D + T / 2
     this.box(frontL.b - frontL.a, yA, T, outer, mx((frontL.a + frontL.b) / 2), yA / 2, frontZ, true)
     this.box(frontR.b - frontR.a, yA, T, outer, mx((frontR.a + frontR.b) / 2), yA / 2, frontZ, true)
     this.box(door.width, yA - door.height, T, outer, mx(door.center), door.height + (yA - door.height) / 2, frontZ, true)
-    this.box(T, yA, cz + TUCK, outer, mx(-T / 2), yA / 2, (cz - TUCK) / 2, true)
+    if (!extended) this.box(T, yA, cz + TUCK, outer, mx(-T / 2), yA / 2, (cz - TUCK) / 2, true)
+    // 늘렸으면 새 옆벽은 안쪽 방을 막는 벽일 뿐 (바깥에서 안 보임): 앞벽까지 곧게 (둥근 앞 위 모서리 아래까지)
+    else this.box(T, yA, D + TUCK, outer, mx(-T / 2), yA / 2, (D - TUCK) / 2, true)
 
     // 둥근 면의 단면: 바깥 = 반지름 R, 안쪽 = 반지름 Ri (d = 중심선에서 바깥으로 거리)
     const arc = (radius: number, baseY: number, withVertical: boolean) => {
@@ -251,10 +267,13 @@ export class CaveCorner {
     const angles = steps(0, Math.PI / 2, ROUND_SEGMENTS)
 
     // 바깥 껍질: 옆벽 위 둥근 면, 모서리(세로로 둥근 기둥 + 위 둥근 지붕 모서리), 앞벽 위 둥근 면, 평평한 지붕
-    this.skin(steps(-TUCK, cz, 1).map((z) => outerArc.map(({ d, y }) => at(cx - d, y, z))), outerSkin, true)
-    this.skin(angles.map((t) => outerFull.map(({ d, y }) => at(cx - d * Math.cos(t), y, cz + d * Math.sin(t)))), outerSkin, true)
-    this.skin(steps(cx, xb, 1).map((x) => outerArc.map(({ d, y }) => at(x, y, cz + d))), outerSkin, true)
-    this.skin([[at(cx, roofY, -TUCK), at(cx, roofY, cz)], [at(xb, roofY, -TUCK), at(xb, roofY, cz)]], outerSkin, true)
+    if (!extended) {
+      this.skin(steps(-TUCK, cz, 1).map((z) => outerArc.map(({ d, y }) => at(cx - d, y, z))), outerSkin, true)
+      this.skin(angles.map((t) => outerFull.map(({ d, y }) => at(cx - d * Math.cos(t), y, cz + d * Math.sin(t)))), outerSkin, true)
+    }
+    const roofStart = extended ? xOut : cx
+    this.skin(steps(roofStart, xb, 1).map((x) => outerArc.map(({ d, y }) => at(x, y, cz + d))), outerSkin, true)
+    this.skin([[at(roofStart, roofY, -TUCK), at(roofStart, roofY, cz)], [at(xb, roofY, -TUCK), at(xb, roofY, cz)]], outerSkin, true)
 
     // 안쪽 면: 어둡게
     const lining = this.inside(INNER_WALL)
@@ -268,20 +287,26 @@ export class CaveCorner {
       floorMap.needsUpdate = true
     }
     this.plane(W, D, this.inside(floorMap ? '#ffffff' : '#ee312f', 1, floorMap), W / 2, 0.004, D / 2, 0, -Math.PI / 2, false)
+    // 새 옆벽 안쪽에 문이 있으면 그쪽 안쪽 모서리는 둥글게 하지 않는다 (둥근 면이 문 윗부분을 가리지 않게)
+    const sideDoor = this.cave.exitDoorZ !== undefined
+    const sideStart = sideDoor ? 0 : cx
     // 천장: 둥근 모서리 안쪽만 평평하게
-    this.plane(W - cx, cz, this.inside(INNER_WALL), mx((cx + W) / 2), H - 0.005, cz / 2, 0, Math.PI / 2, false)
-    // 새 옆벽 안쪽 (둥글게 꺾이기 전까지)
-    this.plane(cz, yA, lining, mx(0.004), yA / 2, cz / 2, newSide === 'left' ? Math.PI / 2 : -Math.PI / 2)
+    this.plane(W - sideStart, cz, this.inside(INNER_WALL), mx((sideStart + W) / 2), H - 0.005, cz / 2, 0, Math.PI / 2, false)
+    // 새 옆벽 안쪽 (둥글게 꺾이기 전까지 / 안쪽에 문이 있으면 천장까지, 앞 위 귀퉁이만 앞쪽 둥근 면에 맞춰 깎음)
+    if (!sideDoor) this.plane(cz, yA, lining, mx(0.004), yA / 2, cz / 2, newSide === 'left' ? Math.PI / 2 : -Math.PI / 2)
+    else this.roundedPlane(D, H, Ri, newSide === 'left' ? 'left' : 'right', lining, mx(0.004), H / 2, D / 2, newSide === 'left' ? Math.PI / 2 : -Math.PI / 2)
     // 원래 벽 쪽 안쪽 (사진 벽): 입구 쪽 위 귀퉁이를 안쪽 둥근 면에 맞춰 깎는다 (바깥으로 삐져나오지 않게)
     this.roundedPlane(D, H, Ri, newSide === 'left' ? 'right' : 'left', lining, mx(W - 0.004), H / 2, D / 2, newSide === 'left' ? -Math.PI / 2 : Math.PI / 2)
     const innerFront = D - 0.004
-    this.plane(doorL - cx, yA, lining, mx((cx + doorL) / 2), yA / 2, innerFront, Math.PI)
+    this.plane(doorL - sideStart, yA, lining, mx((sideStart + doorL) / 2), yA / 2, innerFront, Math.PI)
     this.plane(W - doorR, yA, lining, mx((doorR + W) / 2), yA / 2, innerFront, Math.PI)
     this.plane(door.width, yA - door.height, lining, mx(door.center), door.height + (yA - door.height) / 2, innerFront, Math.PI)
     // 안쪽 둥근 면: 옆벽 위, 모서리, 앞벽 위
-    this.skin(steps(0, cz, 1).map((z) => innerArc.map(({ d, y }) => at(cx - d, y, z))), liningSkin)
-    this.skin(angles.map((t) => innerFull.map(({ d, y }) => at(cx - d * Math.cos(t), y, cz + d * Math.sin(t)))), liningSkin)
-    this.skin(steps(cx, W, 1).map((x) => innerArc.map(({ d, y }) => at(x, y, cz + d))), liningSkin)
+    if (!sideDoor) {
+      this.skin(steps(0, cz, 1).map((z) => innerArc.map(({ d, y }) => at(cx - d, y, z))), liningSkin)
+      this.skin(angles.map((t) => innerFull.map(({ d, y }) => at(cx - d * Math.cos(t), y, cz + d * Math.sin(t)))), liningSkin)
+    }
+    this.skin(steps(sideStart, W, 1).map((x) => innerArc.map(({ d, y }) => at(x, y, cz + d))), liningSkin)
   }
 
   /** 위 귀퉁이 하나를 둥글게 깎은 판 (가운데 기준, plane과 같은 놓는 방식) */
@@ -346,8 +371,9 @@ export class CaveCorner {
   private buildBackWall(): void {
     const { width: W, height: H, wallText } = this.cave
     const z = 0.006
-    // 새 옆벽 쪽 위 귀퉁이는 안쪽 둥근 면에 맞춰 깎는다
-    this.roundedPlane(W, H, ROUND_RADIUS - WALL_T, this.cave.newSide, this.inside(BACK_BLUE), W / 2, H / 2, z)
+    // 새 옆벽 쪽 위 귀퉁이는 안쪽 둥근 면에 맞춰 깎는다 (껍질을 늘렸으면 그쪽은 둥글지 않아 네모 그대로)
+    if (this.cave.exitDoorZ !== undefined) this.plane(W, H, this.inside(BACK_BLUE), W / 2, H / 2, z)
+    else this.roundedPlane(W, H, ROUND_RADIUS - WALL_T, this.cave.newSide, this.inside(BACK_BLUE), W / 2, H / 2, z)
     const { lx0, lx1, rx0, rx1 } = textLayout(this.cave)
     const PX = 260
 
@@ -522,6 +548,12 @@ export class CaveCorner {
     spot(9, [(lx0 + lx1) / 2, H - 0.15, 1.5], [(lx0 + lx1) / 2, 2.1, 0], 0.6)
     spot(10, [(rx0 + rx1) / 2, H - 0.15, 1.6], [(rx0 + rx1) / 2, this.rulesCenterY, 0], 0.62)
     spot(12, [table.x, H - 0.1, table.z + 0.6], [table.x, 0.92, table.z], 0.4, true)
+    // 새 옆벽 안쪽 문(다른 관으로 가는 문)을 은은하게 비춤
+    if (this.cave.exitDoorZ !== undefined) {
+      const doorX = newSide === 'left' ? 0 : W
+      const fromX = newSide === 'left' ? 1.6 : W - 1.6
+      spot(7, [fromX, H - 0.15, this.cave.exitDoorZ], [doorX, 1.5, this.cave.exitDoorZ], 0.62)
+    }
   }
 
   // ── 입구 위 표지 ──

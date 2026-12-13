@@ -6,6 +6,7 @@ import { resolveWallConfig } from './createNavigationLayout.ts'
 /**
  * 글 한 덩어리: 그냥 문단(문자열), 굵은 소제목, 또는 "여기서 다음 칸으로 넘기기" 표시.
  * 소제목 예: '1장 · 착석 — 7쪽'
+ * 문단 안에서 ~~이렇게~~ 감싼 부분은 삭선(가운데 줄)으로 그린다 (엑셀 원문의 삭선을 그대로 살림)
  */
 export type WallParagraph = string | { readonly heading: string } | { readonly columnBreak: true }
 
@@ -30,6 +31,10 @@ export interface WallTextConfig {
   paragraphs: readonly WallParagraph[]
   /** 인용 출처 같은 작은 글씨: 글 맨 아래 왼쪽(첫 칸 아래)에 작게 */
   source?: string
+  /** 줄 간격 = 글자 크기의 몇 배 (기본 1.65) */
+  lineHeight?: number
+  /** 제목과 첫 문단 사이 = 제목 글자 크기의 몇 배 (기본 0.5) */
+  titleGap?: number
   /** 본문 글자 크기(m). 기본 0.105. 제목 · 작은 글씨도 같은 비율로 커진다 */
   bodySize?: number
   /** 글 맨 위 높이(m). 기본 4.2 */
@@ -107,27 +112,97 @@ interface ColumnLine {
   height: number
   /** 문단의 마지막 줄 (양쪽 정렬하지 않음) */
   last: boolean
+  /** 글자마다 삭선 여부 (없으면 삭선 없음) */
+  strike?: boolean[]
+}
+
+/** '~~삭선~~' 표시를 떼어 낸 글과, 글자마다 삭선 여부. 띄어쓰기는 하나로 줄이고, 양옆이 모두 삭선일 때만 삭선 */
+export function parseStrike(text: string): { plain: string; strike: boolean[] } {
+  const chars: string[] = []
+  const marks: boolean[] = []
+  let striking = false
+  for (let i = 0; i < text.length; i++) {
+    if (text.startsWith('~~', i)) {
+      striking = !striking
+      i += 1
+      continue
+    }
+    const char = /\s/.test(text[i]) ? ' ' : text[i]
+    if (char === ' ' && (chars.length === 0 || chars[chars.length - 1] === ' ')) continue
+    chars.push(char)
+    marks.push(striking)
+  }
+  while (chars[chars.length - 1] === ' ') {
+    chars.pop()
+    marks.pop()
+  }
+  chars.forEach((char, i) => {
+    if (char === ' ') marks[i] = Boolean(marks[i - 1] && marks[i + 1])
+  })
+  return { plain: chars.join(''), strike: marks }
+}
+
+/** 띄어쓰기 단위 줄바꿈 (삭선 표시도 줄마다 나눠 줌) */
+function wrapMarked(g: CanvasRenderingContext2D, plain: string, strike: boolean[], maxWidth: number): { text: string; strike: boolean[] }[] {
+  const lines: { text: string; strike: boolean[] }[] = []
+  let start = 0
+  let end = 0
+  let index = 0
+  while (index <= plain.length) {
+    const nextSpace = plain.indexOf(' ', index)
+    const wordEnd = nextSpace === -1 ? plain.length : nextSpace
+    if (end > start && g.measureText(plain.slice(start, wordEnd)).width > maxWidth) {
+      lines.push({ text: plain.slice(start, end), strike: strike.slice(start, end) })
+      start = index
+    }
+    end = wordEnd
+    if (nextSpace === -1) break
+    index = nextSpace + 1
+  }
+  if (end > start) lines.push({ text: plain.slice(start, end), strike: strike.slice(start, end) })
+  return lines
 }
 
 /**
- * 한 줄을 양쪽 정렬로 쓴다. 한글은 띄어쓰기가 적어 단어 사이만 넓히면 틈이 크게 벌어지므로,
+ * 한 줄을 쓴다 (양쪽 정렬 · 삭선 포함). 양쪽 정렬은 한글이 띄어쓰기가 적어 단어 사이만 넓히면 틈이 크게 벌어지므로,
  * 남는 폭을 글자 사이에 고르게 나누고 띄어쓰기 자리는 조금 더(1.5배) 준다. 너무 벌어지는 줄은 그냥 왼쪽 정렬.
  */
-function fillJustified(g: CanvasRenderingContext2D, text: string, x: number, y: number, width: number, fontPx: number): void {
+function fillLine(g: CanvasRenderingContext2D, text: string, strike: boolean[] | undefined, x: number, y: number, width: number, justify: boolean, fontPx: number): void {
   const chars = Array.from(text)
   const extra = width - g.measureText(text).width
   const weights = chars.slice(0, -1).map((char) => (char === ' ' ? 1.5 : 1))
   const totalWeight = weights.reduce((sum, weight) => sum + weight, 0)
   const unit = totalWeight > 0 ? extra / totalWeight : 0
-  if (chars.length < 2 || extra <= 0 || unit > fontPx * 0.15) {
+  const spread = justify && chars.length > 1 && extra > 0 && unit <= fontPx * 0.15
+  // 글자마다 시작 위치
+  const starts: number[] = []
+  if (spread) {
+    let cursor = x
+    chars.forEach((char, index) => {
+      starts.push(cursor)
+      g.fillText(char, cursor, y)
+      cursor += g.measureText(char).width + unit * (weights[index] ?? 0)
+    })
+  } else {
     g.fillText(text, x, y)
-    return
+    if (strike?.some(Boolean)) chars.forEach((_, index) => starts.push(x + g.measureText(chars.slice(0, index).join('')).width))
   }
-  let cursor = x
-  chars.forEach((char, index) => {
-    g.fillText(char, cursor, y)
-    cursor += g.measureText(char).width + unit * (weights[index] ?? 0)
-  })
+  // 삭선: 이어진 삭선 글자를 한 줄로
+  if (!strike?.some(Boolean)) return
+  const thickness = Math.max(1, fontPx * 0.075)
+  const lineY = y + fontPx * 0.55 - thickness / 2
+  let runStart = -1
+  for (let index = 0; index <= chars.length; index++) {
+    const struck = index < chars.length && strike[index]
+    if (struck && runStart < 0) runStart = index
+    if (!struck && runStart >= 0) {
+      const last = index - 1
+      const x0 = starts[runStart]
+      const x1 = starts[last] + g.measureText(chars[last]).width
+      g.fillRect(x0, lineY, x1 - x0, thickness)
+      runStart = -1
+    }
+  }
 }
 
 /**
@@ -223,7 +298,7 @@ export class WallTexts {
     const PX = Math.min(MAX_PX, MAX_CANVAS / textWidth)
     const maxPx = textWidth * PX
     const titleRatio = config.titleScale ?? TITLE_BASE / BODY_BASE
-    const bodyStrings = config.paragraphs.filter((paragraph): paragraph is string => typeof paragraph === 'string')
+    const bodyStrings = config.paragraphs.filter((paragraph): paragraph is string => typeof paragraph === 'string').map((paragraph) => parseStrike(paragraph).plain)
     // 글자 크기: 기본값, 또는 가장 긴 줄이 너비를 채우도록 키운 값
     let k = (config.bodySize ?? BODY_BASE) / BODY_BASE
     if (config.fitWidth) {
@@ -239,9 +314,9 @@ export class WallTexts {
       const TITLE = BODY * titleRatio
       const ZONE = ZONE_BASE * k
       const HEADING = BODY * 1.08
-      const LINE = config.compact ? 1.35 : LINE_BASE
+      const LINE = config.lineHeight ?? (config.compact ? 1.35 : LINE_BASE)
       const PARAGRAPH_GAP = BODY * (config.compact ? 0.35 : 0.9)
-      const TITLE_GAP = config.compact ? 0.25 : 0.5
+      const TITLE_GAP = config.titleGap ?? (config.compact ? 0.25 : 0.5)
       const center = config.align === 'center'
 
       // 칸(단) 나누기: 넓은 벽은 한 줄이 너무 길어지지 않게 여러 칸으로
@@ -272,13 +347,15 @@ export class WallTexts {
           const isHeading = typeof paragraph !== 'string'
           const text = typeof paragraph === 'string' ? paragraph : 'heading' in paragraph ? paragraph.heading : ''
           g.font = isHeading ? `700 ${HEADING * PX}px ${FONT}` : `500 ${BODY * PX}px ${FONT}`
-          const wrapped = config.fitWidth ? [text] : wrapWords(g, text, columnPx)
+          const marked = parseStrike(text)
+          const wrapped = config.fitWidth ? [{ text: marked.plain, strike: marked.strike }] : wrapMarked(g, marked.plain, marked.strike, columnPx)
           // 소제목 바로 다음 문단은 붙여서, 그 밖의 문단 사이는 띄워서
           const previous = segment[index - 1]
           const afterHeading = previous !== undefined && typeof previous !== 'string'
           wrapped.forEach((line, lineIndex) => {
             lines.push({
-              text: line,
+              text: line.text,
+              strike: line.strike,
               heading: isHeading,
               gapBefore: lineIndex === 0 && index > 0 ? (afterHeading ? BODY * 0.15 : PARAGRAPH_GAP) : 0,
               height: (isHeading ? HEADING : BODY) * LINE,
@@ -331,8 +408,8 @@ export class WallTexts {
       lines.forEach((line, index) => {
         if (index > 0) lineY += line.gapBefore * PX
         g.font = line.heading ? `700 ${HEADING * PX}px ${FONT}` : `500 ${BODY * PX}px ${FONT}`
-        if (justify && !line.heading && !line.last) fillJustified(g, line.text, columnX, lineY, columnPx, BODY * PX)
-        else g.fillText(line.text, columnX, lineY)
+        if (center) g.fillText(line.text, columnX, lineY)
+        else fillLine(g, line.text, line.strike, columnX, lineY, columnPx, justify && !line.heading && !line.last, (line.heading ? HEADING : BODY) * PX)
         lineY += line.height * PX
       })
     })

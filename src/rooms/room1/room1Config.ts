@@ -37,8 +37,11 @@ const WALL_SOUTH_EAST: WallConfig = {
   length: width / 2 - southEastStart,
   rotationY: 0,
 }
-/** 가운데 가벽: 남쪽 벽에서 북쪽으로 8.4m (z 6 → -2.4) */
-export const PARTITION: WallConfig = { id: 'room1-partition', position: { x: 0, z: 1.8 }, length: 8.4, rotationY: Math.PI / 2, artworkSides: ['front', 'back'] }
+/**
+ * 가운데 가벽: 남쪽 벽에서 마술쇼 동굴 앞벽 바깥면까지 5.2m (z 6 → 0.8).
+ * 12-13 8.4m → 5.2m로 줄임: 북쪽 벽 초고클럽 글을 읽을 자리를 넓히려고 (동굴 길이만큼만 남김)
+ */
+export const PARTITION: WallConfig = { id: 'room1-partition', position: { x: 0, z: 3.4 }, length: 5.2, rotationY: Math.PI / 2, artworkSides: ['front', 'back'] }
 
 export const ROOM_1_CONFIG: ExhibitionRoomConfig = {
   id: 'room-1',
@@ -60,9 +63,24 @@ export const ROOM_1_CONFIG: ExhibitionRoomConfig = {
   },
 }
 
+/** 마술쇼 동굴 크기 (아래 ROOM_1_CAVE · 2관 문 위치에서 같이 씀) */
+const CAVE_EAST = 5.4
+const CAVE_DEPTH = 4.86
+/** 동굴 앞벽 바깥면의 z (동굴 벽 두께 0.2m) */
+const CAVE_FRONT_Z = depth / 2 - GALLERY_WALL_THICKNESS / 2 - CAVE_DEPTH - 0.2
+
 export const ROOM_1_PORTALS: readonly PortalConfig[] = [
-  // 동쪽 벽 남쪽 (z ≈ 3.4, 동굴 옆 길 끝). 세로 벽은 offsetX가 +일수록 북쪽이라 -3.4
-  { id: 'to-room-2', wallId: WALL_EAST.id, offsetX: -3.4, label: '2관 · 한 사람', action: 'go-to-room', targetRoomId: 'room-2' },
+  // 12-13: 2관 문을 동굴 흰 껍질 앞면(북쪽을 바라봄)의 늘어난 부분으로 옮김 — 동굴 입구 동쪽 옆 (x 6.2, 앞면 z 0.8)
+  {
+    id: 'to-room-2',
+    wallId: 'room1-cave',
+    offsetX: 0,
+    label: '2관 · 한 사람',
+    action: 'go-to-room',
+    targetRoomId: 'room-2',
+    placement: { x: 6.2, z: CAVE_FRONT_Z, facing: { x: 0, z: -1 } },
+  },
+
 ]
 
 
@@ -70,20 +88,21 @@ export const ROOM_1_PORTALS: readonly PortalConfig[] = [
  * 1-2 마술쇼 동굴: 2관 문 맞은편 구석에 붙인 작은 방 (안쪽 약 5.3 × 4.9m, 천장 3.6m).
  * 뒷벽 = 남쪽 벽, 사진 벽 = 가벽 동쪽 면, 새로 세우는 벽 = 북쪽 앞벽(입구) · 동쪽 옆벽.
  * 동굴을 180° 돌려 놓았다: 동굴 안에서 뒷벽(남쪽)을 보면 왼쪽이 동쪽.
- * 동쪽 옆벽(x 5.5)과 동쪽 벽 사이 약 2.2m가 2관 문으로 가는 길.
+ * 12-13: 바깥 흰 껍질을 동쪽 벽까지 늘려 옆길을 막고, 2관 문을 늘어난 껍질 앞면(동굴 입구 동쪽 옆)으로 옮김.
  */
-const CAVE_EAST = 5.4
 export const ROOM_1_CAVE: CaveConfig = {
   id: 'room1-cave',
   origin: { x: CAVE_EAST, z: depth / 2 - GALLERY_WALL_THICKNESS / 2 },
   rotationY: Math.PI,
   width: CAVE_EAST - GALLERY_WALL_THICKNESS / 2,
-  depth: 4.86,
+  depth: CAVE_DEPTH,
   height: 3.6,
   newSide: 'left',
   door: { center: 2.6, width: 1.8, height: 2.6 },
   sign: '1-2  마술쇼',
   ambient: 0.2,
+  // 바깥 흰 껍질을 동쪽 벽(안쪽 면 x 7.86)까지 늘려 동굴 옆길을 막음. 안쪽 방은 그대로
+  outerTo: width / 2 - GALLERY_WALL_THICKNESS / 2 - CAVE_EAST,
   wallText: {
     zone: '1-2  마술쇼',
     titleLines: ['일요일 낮', '비서재 관람 수칙'],
