@@ -12,7 +12,8 @@ import { composePhotoCard } from '../photo/photoCard.ts'
 import { EmotionStateStore } from '../user/EmotionState.ts'
 import { VisitorSession } from '../user/VisitorSession.ts'
 import { GuestbookRepository, GuestbookSaveFailure, type GuestbookSaveError } from '../guestbook/GuestbookRepository.ts'
-import { GUESTBOOK_CAPACITY, layoutGuestbookWall } from '../guestbook/GuestbookPlacement.ts'
+import { GUESTBOOK_CAPACITY, GUESTBOOK_ROOM_DIMENSIONS, layoutGuestbookWall } from '../guestbook/GuestbookPlacement.ts'
+import { SharedRoomSession } from '../realtime/SharedRoomSession.ts'
 import { SAMPLE_GUESTBOOK_ENTRIES } from '../guestbook/sampleEntries.ts'
 import { preloadGuestbookFont } from '../guestbook/guestbookFont.ts'
 import type { GuestbookColor, GuestbookEntry } from '../guestbook/types.ts'
@@ -73,6 +74,8 @@ export class App {
   private lastExhibitionRoomId = 'room-1'
   private scene: ExhibitionScene | undefined
   private sceneTransitionInProgress = false
+  /** 방명록 · 영상관의 실시간 함께 있기 (그 밖의 방에서는 없음) */
+  private sharedRoom: SharedRoomSession | undefined
   private readonly photoButton: HTMLButtonElement
   private readonly photoPreview: PhotoPreview
 
@@ -139,6 +142,8 @@ export class App {
       this.guestbookScene?.setInteractionEnabled(!isVisible)
     })
     this.entryScreen = new EntryScreen(shell.entryHost, () => this.openEntryCustomizer())
+    // 창을 닫거나 다른 사이트로 가면 바로 방에서 나간다 (다른 사람 화면에서 개구리가 곧바로 사라지게)
+    window.addEventListener('pagehide', () => this.stopSharedRoom())
   }
 
   start(): void {
@@ -213,6 +218,7 @@ export class App {
     await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()))
 
     try {
+      this.stopSharedRoom()
       this.scene?.dispose()
       this.scene = undefined
 
@@ -237,6 +243,19 @@ export class App {
       )
       scene.start()
       this.scene = scene
+      // 영상관에서만 다른 방문자와 함께 있기 (전시실 1~4관은 혼자 보기)
+      if (roomDefinition.cinema) {
+        const { width, depth } = roomDefinition.config.dimensions
+        this.sharedRoom = new SharedRoomSession({
+          roomKey: 'video-room',
+          bounds: { halfWidth: width / 2, halfDepth: depth / 2 },
+          seatIds: scene.remoteVisitors.seatIds,
+          host: scene,
+          nickname: this.session.nickname,
+          look: this.customizationStore.state,
+          emotionState: this.emotionState,
+        })
+      }
       this.loadingScreen.hide()
       this.updatePhotoButton()
       this.customizeButton.hidden = false
@@ -268,6 +287,7 @@ export class App {
       this.artworkViewer.close()
       this.roomIntroReader.close()
       this.giftShopCard.close()
+      this.stopSharedRoom()
       this.scene?.dispose()
       this.scene = undefined
       this.customizeButton.hidden = true
@@ -294,6 +314,16 @@ export class App {
         },
       )
       this.guestbookScene.start()
+      this.sharedRoom = new SharedRoomSession({
+        roomKey: 'guestbook',
+        bounds: { halfWidth: GUESTBOOK_ROOM_DIMENSIONS.width / 2, halfDepth: GUESTBOOK_ROOM_DIMENSIONS.depth / 2 },
+        host: this.guestbookScene,
+        nickname: this.session.nickname,
+        look: this.customizationStore.state,
+        emotionState: this.emotionState,
+        onGuestbookAdded: (entryId) => { void this.showOthersGuestbookEntry(entryId) },
+        onGuestbookRemoved: (entryId) => { void this.removeOthersGuestbookEntry(entryId) },
+      })
       this.guestbookUi.showGuestbookControls()
       this.updatePhotoButton()
     })
@@ -307,6 +337,7 @@ export class App {
     this.currentRoomId = returningRoom.id
     const arrivalPortalId = this.findPortalId(returningRoom, (portal) => portal.action === 'enter-guestbook')
     await this.withTransition(async () => {
+      this.stopSharedRoom()
       this.guestbookScene?.dispose()
       this.guestbookScene = undefined
       await this.initializeGallery(false, arrivalPortalId, false)
@@ -371,24 +402,59 @@ export class App {
       this.guestbookUi.toast(GUESTBOOK_SAVE_MESSAGES[reason])
       return false
     }
-    // 샘플만 보이던 방이면 샘플을 치우지 않고 그 옆에 붙인다 (다음 입장부터는 실제 글만 보임)
-    this.guestbookEntries = [...this.guestbookEntries, saved]
-    // 새 글은 가장 마지막에 붙으므로 기존 글의 자리는 그대로다. 단, 벽이 차서 포스트잇 크기가 바뀌면 전부 다시 붙인다.
-    const layout = layoutGuestbookWall(this.guestbookEntries)
-    const entry = layout.entries.find((item) => item.id === saved.id)
-    if (!this.guestbookScene || !entry) return true
-    let wasAdded = true
-    if (layout.postitSize !== this.guestbookPostitSize) {
-      this.guestbookPostitSize = layout.postitSize
-      this.guestbookScene.replaceEntries(layout.entries)
-    } else {
-      wasAdded = this.guestbookScene.addEntry(entry)
-    }
-    if (wasAdded) {
+    // 같은 방에 있는 다른 방문자 벽에도 바로 붙도록 글 번호만 알린다 (받는 쪽이 서버에서 직접 확인)
+    this.sharedRoom?.announceGuestbookAdded(saved.id)
+    const entry = this.placeGuestbookEntry(saved)
+    if (entry && this.guestbookScene) {
       this.guestbookScene.revealEntry(entry)
       this.guestbookUi.toast('방명록이 벽에 붙었어요.')
     }
     return true
+  }
+
+  /**
+   * 새 글을 벽에 붙인다. 붙였으면 그 자리, 못 붙였으면 undefined.
+   * 샘플만 보이던 방이면 샘플을 치우지 않고 그 옆에 붙인다 (다음 입장부터는 실제 글만 보임)
+   */
+  private placeGuestbookEntry(saved: GuestbookEntry): ReturnType<typeof layoutGuestbookWall>['entries'][number] | undefined {
+    if (!this.guestbookScene) return undefined
+    this.guestbookEntries = [...this.guestbookEntries, saved]
+    // 새 글은 가장 마지막에 붙으므로 기존 글의 자리는 그대로다. 단, 벽이 차서 포스트잇 크기가 바뀌면 전부 다시 붙인다.
+    const layout = layoutGuestbookWall(this.guestbookEntries)
+    const entry = layout.entries.find((item) => item.id === saved.id)
+    if (!entry) return undefined
+    if (layout.postitSize !== this.guestbookPostitSize) {
+      this.guestbookPostitSize = layout.postitSize
+      this.guestbookScene.replaceEntries(layout.entries)
+      return entry
+    }
+    return this.guestbookScene.addEntry(entry) ? entry : undefined
+  }
+
+  /** 같은 방의 다른 방문자가 방명록을 썼다는 소식: 서버에 진짜 있는 글이면 내 벽에도 붙인다 */
+  private async showOthersGuestbookEntry(entryId: string): Promise<void> {
+    const scene = this.guestbookScene
+    if (!scene || this.guestbookEntries.some((entry) => entry.id === entryId)) return
+    const found = await this.guestbookRepository.loadById(entryId)
+    if (!found || found === 'missing' || this.guestbookScene !== scene) return
+    if (this.guestbookEntries.some((entry) => entry.id === entryId)) return
+    const entry = this.placeGuestbookEntry(found)
+    if (entry) scene.highlightEntry(entry.id)
+  }
+
+  /** 같은 방의 다른 방문자가 글을 지웠다는 소식: 서버에서 정말 없어졌으면 내 벽에서도 뗀다 */
+  private async removeOthersGuestbookEntry(entryId: string): Promise<void> {
+    const scene = this.guestbookScene
+    if (!scene || !this.guestbookEntries.some((entry) => entry.id === entryId)) return
+    const found = await this.guestbookRepository.loadById(entryId)
+    if (found !== 'missing' || this.guestbookScene !== scene) return
+    this.guestbookEntries = this.guestbookEntries.filter((entry) => entry.id !== entryId)
+    scene.removeEntry(entryId)
+  }
+
+  private stopSharedRoom(): void {
+    this.sharedRoom?.dispose()
+    this.sharedRoom = undefined
   }
 
   private async deleteGuestbookEntry(entryId: string): Promise<boolean> {
@@ -399,6 +465,7 @@ export class App {
     }
     this.guestbookEntries = this.guestbookEntries.filter((entry) => entry.id !== entryId)
     this.guestbookScene?.removeEntry(entryId)
+    this.sharedRoom?.announceGuestbookRemoved(entryId)
     this.guestbookUi.toast('방명록을 지웠어요.')
     return true
   }
@@ -431,6 +498,7 @@ export class App {
       return
     }
     this.scene?.applyCustomization(customization)
+    this.sharedRoom?.updateLook(customization)
     this.scene?.setInteractionEnabled(true)
     this.scene?.setMinimapVisible(true)
     this.customizeButton.hidden = false

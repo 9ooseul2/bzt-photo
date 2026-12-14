@@ -87,6 +87,11 @@ export class VisitorCharacter {
     return this.path.length > 0
   }
 
+  /** 클릭 이동 중이면 마지막 목적지 (실시간 함께 있기에서 다른 사람에게 알려 줄 때 씀) */
+  get destination(): Vector3 | undefined {
+    return this.path.at(-1)
+  }
+
   /** True while a keyboard or the touch joystick is steering the visitor directly. */
   get isDirectMoving(): boolean {
     return this.directInput.lengthSq() > DIRECT_INPUT_THRESHOLD ** 2
