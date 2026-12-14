@@ -52,6 +52,8 @@ import { RoomNotice } from '../ui/RoomNotice.ts'
 import { SeatKeyHint } from '../ui/SeatKeyHint.ts'
 import type { OccupancyProvider } from '../services/occupancy.ts'
 import { createWallLabels } from './exhibition/debug/wallLabels.ts'
+import { RemoteVisitors } from '../realtime/RemoteVisitors.ts'
+import type { LocalVisitorSnapshot, SharedRoomHost } from '../realtime/SharedRoomSession.ts'
 
 /** 소파 앞 서는 자리에서 이 거리(m) 안에 있으면 키보드 안내(Space 앉기)를 띄운다 */
 const SEAT_KEY_HINT_DISTANCE = 1.0
@@ -110,7 +112,7 @@ export interface ExhibitionSceneOptions {
 /**
  * Owns the gallery, visitor input, and the third-person visitor camera.
  */
-export class ExhibitionScene {
+export class ExhibitionScene implements SharedRoomHost {
   private readonly artworkGallery: ArtworkGallery
   private readonly canvas: HTMLCanvasElement
   private readonly character: VisitorCharacter
@@ -159,6 +161,12 @@ export class ExhibitionScene {
   private pendingSeat: PendingSeat | undefined
   /** 지금 앉아 있는 의자 */
   private seatedAt: CinemaSeat | undefined
+  /** 소파에 앉은 시각 (같은 소파를 동시에 골랐을 때 먼저 앉은 사람이 남음) */
+  private seatedSince = 0
+  /** "다른 관람객이 앉아 있어요" 안내 */
+  private seatTakenNotice: RoomNotice | undefined
+  /** 같은 방에 있는 다른 방문자 개구리 (실시간 함께 있기, 영상관에서만 채워짐) */
+  readonly remoteVisitors: RemoteVisitors
   /** 영상관 입장 안내 문구 */
   private readonly roomNotice: RoomNotice | undefined
   /** 키보드로 다니는 관람객용 "Space 앉기" 안내 */
@@ -241,6 +249,12 @@ export class ExhibitionScene {
     this.closeCameraFade = new CloseCameraFade(this.character.root)
     this.pathfinder = new GridPathfinder(this.room.navigation, this.character.collisionRadius)
     this.character.setCollisionCheck((point) => this.pathfinder.canStandAt(point))
+    this.remoteVisitors = new RemoteVisitors(
+      this.pathfinder,
+      this.room.navigation.spawnPoint,
+      this.cinema?.seats ?? [],
+      this.cinema ? { x: this.cinema.screenCenter.x, z: this.cinema.screenCenter.z } : undefined,
+    )
     this.destinationMarker = new DestinationMarker()
     this.portals = new PortalSet(
       roomDefinition.portals,
@@ -296,6 +310,7 @@ export class ExhibitionScene {
     if (this.trackLighting) this.scene.add(this.trackLighting.group)
     if (this.cinema) this.scene.add(this.cinema.group)
     this.scene.add(this.character.root)
+    this.scene.add(this.remoteVisitors.group)
     this.scene.add(this.destinationMarker.mesh)
     this.createLighting(roomDefinition.lighting)
     this.thirdPersonCamera.update(
@@ -349,6 +364,8 @@ export class ExhibitionScene {
     this.roomIntroGallery.dispose()
     this.roomProps.dispose()
     this.trackLighting?.dispose()
+    this.remoteVisitors.dispose()
+    this.seatTakenNotice?.dispose()
     this.cinema?.dispose()
     this.cave?.dispose()
     this.floorMarks.dispose()
@@ -742,6 +759,11 @@ export class ExhibitionScene {
 
   /** 의자 앞까지 걸어간 뒤 앉는다 */
   private startSeating(seat: CinemaSeat): void {
+    // 한 소파에는 한 명만: 다른 관람객이 앉아 있으면 안내만 한다
+    if (this.remoteVisitors.isSeatTaken(seat.id)) {
+      this.showSeatTakenNotice()
+      return
+    }
     // 클릭(또는 Space) 순간에 영상을 준비해 둬야 휴대폰에서도 앉은 뒤 소리가 난다
     this.cinema?.prepare()
     this.portalApproach.cancel()
@@ -769,9 +791,15 @@ export class ExhibitionScene {
     this.pendingSeat = undefined
     this.destinationMarker.hide()
     const { seat } = pending
+    // 걸어오는 동안 다른 관람객이 먼저 앉았으면 앉지 않는다
+    if (this.remoteVisitors.isSeatTaken(seat.id)) {
+      this.showSeatTakenNotice()
+      return
+    }
     const screen = this.cinema.screenCenter
     this.character.sitAt(seat.position, { x: screen.x, z: screen.z }, seat.seatTop - KKEBOOK_SEAT_BOTTOM)
     this.seatedAt = seat
+    this.seatedSince = Date.now()
     // 카메라가 스크린 정면을 보게 하고, 영상을 0초부터 재생한다
     this.thirdPersonCamera.guideToward(this.character.getCameraTarget(), screen, 1.1)
     this.cinema.startScreening()
@@ -805,6 +833,7 @@ export class ExhibitionScene {
     let nearest: CinemaSeat | undefined
     let nearestDistance = SEAT_KEY_HINT_DISTANCE
     for (const seat of this.cinema.seats) {
+      if (this.remoteVisitors.isSeatTaken(seat.id)) continue
       const distance = Math.hypot(position.x - seat.approachPoint.x, position.z - seat.approachPoint.z)
       if (distance <= nearestDistance) {
         nearest = seat
@@ -841,6 +870,34 @@ export class ExhibitionScene {
       return
     }
     this.character.jump()
+  }
+
+  /** 실시간 함께 있기: 같은 소파를 다른 관람객이 먼저 골랐으면 일어난다 */
+  yieldSeat(): void {
+    if (!this.seatedAt) return
+    this.standUp()
+    this.showSeatTakenNotice()
+  }
+
+  /** 실시간 함께 있기: 지금 내 개구리 상태 */
+  getLocalSnapshot(): LocalVisitorSnapshot {
+    const { root } = this.character
+    const destination = this.character.destination
+    return {
+      x: root.position.x,
+      z: root.position.z,
+      heading: root.rotation.y,
+      destination: destination ? { x: destination.x, z: destination.z } : null,
+      directMoving: this.character.isDirectMoving,
+      jumping: this.character.isJumping,
+      seatId: this.seatedAt?.id ?? null,
+      seatAt: this.seatedSince,
+    }
+  }
+
+  private showSeatTakenNotice(): void {
+    this.seatTakenNotice?.dispose()
+    this.seatTakenNotice = new RoomNotice(this.container, '다른 관람객이 앉아 있어요', 2200)
   }
 
   private cancelPendingSeat(): void {
@@ -1015,6 +1072,7 @@ export class ExhibitionScene {
       this.destinationMarker.hide()
     }
     this.destinationMarker.update(deltaSeconds)
+    this.remoteVisitors.update(deltaSeconds, now, this.character.root.position)
     this.updatePendingViewing(deltaSeconds)
     this.updatePendingRoomIntro(deltaSeconds)
     this.updatePendingWallText(deltaSeconds)

@@ -56,6 +56,26 @@ export class GuestbookRepository {
   }
 
   /**
+   * 글 하나를 번호로 불러온다 (실시간 함께 있기: 다른 사람이 쓰거나 지웠다는 소식을 받았을 때 진짜인지 확인).
+   * 있으면 글, 서버에 없으면 'missing', 서버에 닿지 못하면 null.
+   */
+  async loadById(entryId: string): Promise<GuestbookEntry | 'missing' | null> {
+    try {
+      const response = await this.request(
+        `${TABLE_URL}?id=eq.${encodeURIComponent(entryId)}&select=id,nickname,message,color,created_at,appearance&limit=1`,
+        { method: 'GET' },
+      )
+      if (!response.ok) return null
+      const rows: unknown = await response.json()
+      if (!Array.isArray(rows)) return null
+      const row = rows.find(this.isRow)
+      return row ? this.toEntry(row) : 'missing'
+    } catch {
+      return null
+    }
+  }
+
+  /**
    * 새 글을 저장한다. 실패하면 GuestbookSaveFailure를 던진다.
    * appearance: 등록하는 순간의 꾸미기 상태. 색과 착용 목록만 정리해서 보낸다.
    */

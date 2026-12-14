@@ -34,6 +34,8 @@ import type { FrogCustomization } from '../characters/customization/types.ts'
 import { PortalApproach } from './portals/PortalApproach.ts'
 import { GUESTBOOK_PORTALS } from './portals/portalConfig.ts'
 import { PortalSet, type PortalInstance } from './portals/PortalSet.ts'
+import { RemoteVisitors } from '../realtime/RemoteVisitors.ts'
+import type { LocalVisitorSnapshot, SharedRoomHost } from '../realtime/SharedRoomSession.ts'
 import type { PortalAction } from './portals/types.ts'
 
 interface PointerInteraction {
@@ -46,8 +48,8 @@ interface PointerInteraction {
   startY: number
 }
 
-/** Personal-only guestbook room. It renders common note data, never remote visitor avatars. */
-export class GuestbookScene {
+/** 방명록 방. 모두가 같은 방명록을 보고, 실시간 함께 있기가 연결되면 다른 방문자 개구리도 보인다. */
+export class GuestbookScene implements SharedRoomHost {
   private readonly canvas: HTMLCanvasElement
   private readonly character: VisitorCharacter
   /** 카메라가 바짝 붙으면 깨북이를 반투명하게 */
@@ -68,6 +70,8 @@ export class GuestbookScene {
   private readonly onEntrySelected: (entry: GuestbookEntry) => void
   private readonly onPortalEnter: (action: PortalAction) => void
   private readonly pathfinder: GridPathfinder
+  /** 같은 방에 있는 다른 방문자 개구리 (실시간 함께 있기) */
+  readonly remoteVisitors: RemoteVisitors
   private readonly pointer = new Vector2()
   private pointerInteraction: PointerInteraction | undefined
   private readonly postits: GuestbookPostits
@@ -114,6 +118,7 @@ export class GuestbookScene {
     this.character.body.add(this.overheadDisplay.group)
     this.pathfinder = new GridPathfinder(this.room.navigation, this.character.collisionRadius)
     this.character.setCollisionCheck((point) => this.pathfinder.canStandAt(point))
+    this.remoteVisitors = new RemoteVisitors(this.pathfinder, this.room.navigation.spawnPoint)
     this.postits = new GuestbookPostits(entries)
     this.portals = new PortalSet(GUESTBOOK_PORTALS, this.room.exteriorWalls, this.pathfinder)
     this.portalApproach = new PortalApproach(
@@ -122,7 +127,7 @@ export class GuestbookScene {
       this.pathfinder,
       (portal) => this.onPortalEnter(portal.config.action),
     )
-    this.scene.add(this.room.group, this.character.root, this.destinationMarker.mesh, this.postits.group, this.portals.group)
+    this.scene.add(this.room.group, this.character.root, this.destinationMarker.mesh, this.postits.group, this.portals.group, this.remoteVisitors.group)
     this.createLighting()
     this.thirdPersonCamera.update(this.character.getCameraTarget(), this.room.getCameraOccluders(), this.room.getCameraBounds())
     this.registerPointerControls()
@@ -152,6 +157,27 @@ export class GuestbookScene {
     return this.postits.remove(entryId)
   }
 
+  /** 다른 사람이 방금 붙인 글: 카메라는 그대로 두고 반짝임만 */
+  highlightEntry(entryId: string): void {
+    this.postits.highlight(entryId)
+  }
+
+  /** 실시간 함께 있기: 지금 내 개구리 상태 */
+  getLocalSnapshot(): LocalVisitorSnapshot {
+    const { root } = this.character
+    const destination = this.character.destination
+    return {
+      x: root.position.x,
+      z: root.position.z,
+      heading: root.rotation.y,
+      destination: destination ? { x: destination.x, z: destination.z } : null,
+      directMoving: this.character.isDirectMoving,
+      jumping: this.character.isJumping,
+      seatId: null,
+      seatAt: 0,
+    }
+  }
+
   /** Draws attention to a just-created note without moving the visitor or changing zoom. */
   revealEntry(entry: GuestbookEntry): void {
     const position = this.postits.getPosition(entry.id)
@@ -175,6 +201,7 @@ export class GuestbookScene {
     this.character.body.remove(this.overheadDisplay.group)
     this.overheadDisplay.dispose()
     this.frogVisual.dispose()
+    this.remoteVisitors.dispose()
     this.destinationMarker.dispose()
     this.postits.dispose()
     this.portals.dispose()
@@ -375,6 +402,7 @@ export class GuestbookScene {
     this.character.update(deltaSeconds)
     if (wasMoving && !this.character.isMoving) this.destinationMarker.hide()
     this.destinationMarker.update(deltaSeconds)
+    this.remoteVisitors.update(deltaSeconds, now, this.character.root.position)
     this.postits.update(now)
     this.portalApproach.update(deltaSeconds)
     this.portals.update(now / 1_000)
