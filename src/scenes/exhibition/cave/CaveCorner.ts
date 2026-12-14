@@ -8,6 +8,7 @@ import {
   ExtrudeGeometry,
   Group,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   PlaneGeometry,
   RepeatWrapping,
@@ -15,6 +16,7 @@ import {
   ShapeGeometry,
   SpotLight,
   SRGBColorSpace,
+  VideoTexture,
   BufferGeometry,
   Vector3,
   type Material,
@@ -23,6 +25,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { AdditionalNavigationObstacle } from '../createNavigationLayout.ts'
 import type { CameraBounds } from '../types.ts'
+import { publicAsset } from '../../../config/publicAsset.ts'
 
 /**
  * 마술쇼 "동굴" 코너 설정. 방 구석에 붙여 짓는 작은 방이다.
@@ -55,6 +58,12 @@ export interface CaveConfig {
    * 안쪽 방은 그대로, 늘어난 부분은 막힌 덩어리 (그 쪽 둥근 세로 모서리는 없어지고 앞 위 모서리만 둥글게)
    */
   outerTo?: number
+  /**
+   * 새 옆벽 안쪽에 비추는 영상 (소리 없이 계속 반복). 동굴 벽에 비친 그림자처럼 테두리 없이 은은하게.
+   * src = public 기준 경로, height = 화면 높이(m), centerY = 가운데 높이(m), centerZ = 로컬 z (없으면 옆벽 가운데)
+   * width를 주면 그 크기를 꽉 채우도록 영상 위아래(또는 양옆)를 잘라 맞춘다. 없으면 영상 비율 그대로
+   */
+  loopVideo?: { src: string; height: number; centerY: number; centerZ?: number; width?: number }
   /** 새 옆벽 안쪽에 문(다른 관으로 가는 문)이 있을 때 그 가운데의 로컬 z → 그쪽 안쪽 모서리는 곧게 + 문 쪽에 은은한 조명 */
   exitDoorZ?: number
 }
@@ -140,6 +149,9 @@ export class CaveCorner {
   private readonly cave: CaveConfig
   /** 오른쪽 수칙 글의 가운데 높이 (조명이 여기를 비춤) */
   private rulesCenterY = 1.6
+  private video?: HTMLVideoElement
+  /** 캐릭터가 동굴 안에 있을 때만 영상을 재생 (밖에서는 멈춰서 휴대폰 부담을 줄임) */
+  private videoActive = false
 
   constructor(cave: CaveConfig, floorTexture?: Texture) {
     this.cave = cave
@@ -151,6 +163,7 @@ export class CaveCorner {
     this.buildTable()
     this.buildLights()
     this.buildSign()
+    this.buildLoopVideo()
   }
 
   /** 이 위치가 동굴 안이면 동굴 안쪽 카메라 범위, 아니면 undefined */
@@ -165,7 +178,20 @@ export class CaveCorner {
     return { minX: minX + m, maxX: maxX - m, minY: 0.15, maxY: this.cave.height - 0.2, minZ: minZ + m, maxZ: maxZ - m }
   }
 
+  /** 캐릭터가 동굴 안에 들어오면 영상 재생, 나가면 멈춤 (매 화면 불러도 바뀔 때만 동작) */
+  setVideoActive(active: boolean): void {
+    if (!this.video || active === this.videoActive) return
+    this.videoActive = active
+    if (active) void this.video.play().catch(() => {})
+    else this.video.pause()
+  }
+
   dispose(): void {
+    if (this.video) {
+      this.video.pause()
+      this.video.removeAttribute('src')
+      this.video.load()
+    }
     this.group.removeFromParent()
     for (const item of this.disposables) item.dispose()
   }
@@ -554,6 +580,80 @@ export class CaveCorner {
       const fromX = newSide === 'left' ? 1.6 : W - 1.6
       spot(7, [fromX, H - 0.15, this.cave.exitDoorZ], [doorX, 1.5, this.cave.exitDoorZ], 0.62)
     }
+  }
+
+  // ── 새 옆벽에 비추는 반복 영상 (소리 없음) ──
+  private buildLoopVideo(): void {
+    const lv = this.cave.loopVideo
+    if (!lv) return
+    const video = document.createElement('video')
+    video.src = publicAsset(lv.src)
+    video.loop = true
+    video.muted = true
+    video.playsInline = true
+    video.setAttribute('playsinline', '')
+    video.setAttribute('webkit-playsinline', '')
+    video.crossOrigin = 'anonymous'
+    video.preload = 'auto'
+    this.video = video
+    const texture = this.track(new VideoTexture(video))
+    texture.colorSpace = SRGBColorSpace
+    // 휴대폰이 자동 재생을 막았으면, 동굴 안에서 화면을 누를 때 다시 시도
+    const retry = () => {
+      if (this.videoActive && video.paused) void video.play().catch(() => {})
+    }
+    window.addEventListener('pointerdown', retry)
+    this.track({ dispose: () => window.removeEventListener('pointerdown', retry) })
+
+    // 가장자리가 벽에 스며드는 투명도 (프로젝터로 비춘 느낌)
+    const edge = this.canvasTexture(128, 160, (g, w, h) => {
+      const img = g.createImageData(w, h)
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          const fx = Math.min(x, w - 1 - x) / (w * 0.08)
+          const fy = Math.min(y, h - 1 - y) / (h * 0.08)
+          const a = Math.max(0, Math.min(1, fx, fy))
+          const v = Math.round(255 * a * a * (3 - 2 * a))
+          const k = (y * w + x) * 4
+          img.data[k] = img.data[k + 1] = img.data[k + 2] = v
+          img.data[k + 3] = 255
+        }
+      g.putImageData(img, 0, 0)
+    })
+    const material = this.track(
+      new MeshBasicMaterial({ map: texture, alphaMap: edge, transparent: true, opacity: 0.92, toneMapped: false, color: 0xdcd6cc }),
+    )
+    const aspect = 404 / 506
+    const h = lv.height
+    const w = lv.width ?? h * aspect
+    // 칸 비율이 영상과 다르면 가운데를 기준으로 잘라서 꽉 채움
+    const boxAspect = w / h
+    if (boxAspect > aspect) {
+      texture.repeat.set(1, aspect / boxAspect)
+      texture.offset.set(0, (1 - aspect / boxAspect) / 2)
+    } else if (boxAspect < aspect) {
+      texture.repeat.set(boxAspect / aspect, 1)
+      texture.offset.set((1 - boxAspect / aspect) / 2, 0)
+    }
+    const wallX = this.cave.newSide === 'left' ? 0.02 : this.cave.width - 0.02
+    const ry = this.cave.newSide === 'left' ? Math.PI / 2 : -Math.PI / 2
+    const z = lv.centerZ ?? this.cave.depth / 2
+    const screen = this.plane(w, h, material, wallX, lv.centerY, z, ry, 0, false)
+    screen.receiveShadow = false
+    // 영상 둘레에 번지는 빛
+    const glow = this.canvasTexture(128, 128, (g, cw, ch) => {
+      const grd = g.createRadialGradient(cw / 2, ch / 2, 0, cw / 2, ch / 2, cw / 2)
+      grd.addColorStop(0, 'rgba(255,240,215,0.35)')
+      grd.addColorStop(1, 'rgba(255,240,215,0)')
+      g.fillStyle = grd
+      g.fillRect(0, 0, cw, ch)
+    })
+    const glowMat = this.track(new MeshBasicMaterial({ map: glow, transparent: true, depthWrite: false, toneMapped: false }))
+    // 빛 번짐이 옆벽 밖(천장 위 · 앞벽 밖)으로 삐져나오지 않게
+    const haloW = Math.min(w * 1.9, 2 * Math.min(z, this.cave.depth - z) - 0.1)
+    const haloH = Math.min(h * 1.6, 2 * Math.min(lv.centerY, this.cave.height - lv.centerY) - 0.1)
+    const halo = this.plane(haloW, haloH, glowMat, wallX + (this.cave.newSide === 'left' ? -0.005 : 0.005), lv.centerY, z, ry, 0, false)
+    halo.receiveShadow = false
   }
 
   // ── 입구 위 표지 ──

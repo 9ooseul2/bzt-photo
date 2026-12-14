@@ -101,6 +101,8 @@ export const ROOM_1_CAVE: CaveConfig = {
   door: { center: 2.6, width: 1.8, height: 2.6 },
   sign: '1-2  마술쇼',
   ambient: 0.2,
+  // 동굴 옆벽(동쪽)에 마술쇼 영상을 소리 없이 계속 비춤 (플라톤의 동굴 — 벽에 비친 그림자)
+  loopVideo: { src: '/videos/1-2-v03.mp4', height: 2.95, centerY: 1.6 },
   // 바깥 흰 껍질을 동쪽 벽(안쪽 면 x 7.86)까지 늘려 동굴 옆길을 막음. 안쪽 방은 그대로
   outerTo: width / 2 - GALLERY_WALL_THICKNESS / 2 - CAVE_EAST,
   wallText: {
