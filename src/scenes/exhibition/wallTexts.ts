@@ -24,6 +24,11 @@ export interface WallTextConfig {
   to: number
   /** 칠할 색 (없으면 칠하지 않고 글만) */
   paint?: string
+  /**
+   * 칠한 색이 오른쪽으로 갈수록 벽에 스며들게 (그라디언트). start(m)까지는 진한 색, end(m)에서 벽 색과 같아짐.
+   * 둘 다 벽 왼쪽 끝부터 m. end가 to보다 크면 칠하는 면만 end까지 늘어나고 글 너비는 그대로
+   */
+  paintFade?: { start: number; end: number; linear?: boolean }
   textColor: string
   /** 작은 글씨이자 구역 이름 (예: '1-1 선언문'). 사진 제목과 같으면 확대 화면에서 사진과 한 묶음이 된다 */
   zone?: string
@@ -49,6 +54,34 @@ export interface WallTextConfig {
   align?: 'justify' | 'left' | 'center'
   /** 줄 · 문단 간격을 좁게 */
   compact?: boolean
+  /**
+   * 슬라이드에서 정한 글자 그대로 쓰기 (서체 · 크기 · 자간 · 행간 · 줄바꿈). lines가 있으면 위 title · paragraphs 대신 이것만 그린다.
+   * from–to = 글 상자 왼쪽 · 오른쪽 (m), top = 첫 줄 윗선 (m). 칠은 하지 않는다 (칠은 따로 paint만 있는 글로).
+   */
+  lines?: readonly string[]
+  type?: TypeStyle
+  /** 확대 화면 글 카드에서 이 글 상자의 역할: 'label' = 작은 구역 이름(카드에 안 넣음), 'title' = 제목, 없으면 본문 */
+  reading?: 'label' | 'title'
+}
+
+/**
+ * 글자 모양 (슬라이드 값 그대로). size · tracking은 m 단위 (슬라이드 1pt = 0.0111m).
+ * lines 안에서 **굵게**, ~~삭선~~, 빈 문자열 = 빈 줄.
+ */
+export interface TypeStyle {
+  /** 글꼴 이름 (예: 'Gothic A1'). 사이트에 글꼴 파일이 있어야 함 (style.css @font-face) */
+  font: string
+  /** 글자 크기 (m) */
+  size: number
+  /** 굵기 (500 Medium, 600 SemiBold, 700 Bold, 800 ExtraBold) */
+  weight: number
+  /** **굵게** 부분의 굵기 (기본 700) */
+  boldWeight?: number
+  /** 자간 (m, 음수면 좁게) */
+  tracking?: number
+  /** 줄 높이 = 글자 크기의 몇 배 (기본 1.3) */
+  lineHeight?: number
+  align?: 'left' | 'center'
 }
 
 /** 확대 화면에서 사진과 함께 넘겨 보는 "글 한 장" */
@@ -212,7 +245,26 @@ export function readingTextFor(configs: readonly WallTextConfig[] | undefined, z
   const parts = (configs ?? []).filter((config) => config.zone === zone)
   if (parts.length === 0) return undefined
   const paragraphs: ({ heading: string } | string)[] = []
+  let typedHeading = ''
   for (const part of parts) {
+    if (part.lines) {
+      const plain = part.lines.map((line) => line.replace(/\*\*/g, '').trim())
+      if (part.reading === 'label') continue
+      if (part.reading === 'title') {
+        typedHeading = typedHeading || plain.join(' ').trim()
+        continue
+      }
+      // 빈 줄로 문단을 나누고, 문단 안 줄은 이어 붙임
+      let current: string[] = []
+      for (const line of [...plain, '']) {
+        if (line) current.push(line)
+        else if (current.length > 0) {
+          paragraphs.push(current.join(' '))
+          current = []
+        }
+      }
+      continue
+    }
     for (const paragraph of part.paragraphs) {
       if (typeof paragraph === 'string') paragraphs.push(paragraph)
       else if ('heading' in paragraph) paragraphs.push({ heading: paragraph.heading })
@@ -225,10 +277,10 @@ export function readingTextFor(configs: readonly WallTextConfig[] | undefined, z
     id: `text-${zone}`,
     title: zone,
     artist: roomName,
-    heading: parts.find((part) => part.title)?.title ?? '',
+    heading: typedHeading || (parts.find((part) => part.title)?.title ?? ''),
     paragraphs,
     source,
-    background: first.paint,
+    background: parts.find((part) => part.paint)?.paint ?? first.paint,
     textColor: first.textColor,
   }
 }
@@ -280,15 +332,54 @@ export class WallTexts {
     const clickData = config.zone ? { wallTextZone: config.zone, wallTextNormal: normal } : undefined
 
     if (config.paint) {
-      const paint = new Mesh(new PlaneGeometry(width, wallHeight), new MeshStandardMaterial({ color: config.paint, roughness: 0.92 }))
-      paint.position.set(x + face.normal.x * (surface + 0.004), wallHeight / 2, z + face.normal.z * (surface + 0.004))
+      const fade = config.paintFade
+      const paintTo = fade ? Math.max(to, Math.min(fade.end, face.length)) : to
+      const paintWidth = paintTo - from
+      const paintMid = (from + paintTo) / 2 / face.length
+      const px = face.left.x + (face.right.x - face.left.x) * paintMid
+      const pz = face.left.z + (face.right.z - face.left.z) * paintMid
+      const material = new MeshStandardMaterial({ color: config.paint, roughness: 0.92 })
+      if (fade) {
+        // 왼쪽(진한 색) → 오른쪽(투명) 투명도 그림. 부드럽게 옅어지도록 smoothstep
+        const c = document.createElement('canvas')
+        c.width = 512
+        c.height = 1
+        const cg = c.getContext('2d')
+        if (cg) {
+          const img = cg.createImageData(c.width, 1)
+          for (let i = 0; i < c.width; i++) {
+            const m = from + ((i + 0.5) / c.width) * paintWidth
+            const t = Math.max(0, Math.min(1, (m - fade.start) / Math.max(0.01, fade.end - fade.start)))
+            const a = fade.linear ? 1 - t : 1 - t * t * (3 - 2 * t)
+            const v = Math.round(255 * a)
+            img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v
+            img.data[i * 4 + 3] = 255
+          }
+          cg.putImageData(img, 0, 0)
+          const alpha = new CanvasTexture(c)
+          material.alphaMap = alpha
+          material.transparent = true
+          this.disposables.push(alpha)
+        }
+      }
+      const paint = new Mesh(new PlaneGeometry(paintWidth, wallHeight), material)
+      paint.position.set(px + face.normal.x * (surface + 0.004), wallHeight / 2, pz + face.normal.z * (surface + 0.004))
       paint.rotation.y = rotationY
       paint.receiveShadow = true
+      // 투명한 칠(그라디언트)은 글보다 먼저 그려야 글 뒤가 비어 보이지 않음
+      if (fade) paint.renderOrder = -1
       if (clickData) Object.assign(paint.userData, clickData)
       else paint.raycast = () => {}
       this.group.add(paint)
       this.disposables.push(paint.geometry, paint.material)
     }
+
+    if (config.lines) {
+      if (config.lines.length > 0 && config.type) this.buildTypeset(config, config.type, config.lines, face, x, z, width, rotationY, surface, clickData)
+      return
+    }
+    // 칠만 하는 글 (제목 · 본문 없음)
+    if (!config.title && config.paragraphs.length === 0) return
 
     // 글: 캔버스에 그려서 칠한 면 위에 붙인다
     const textWidth = Math.max(0.5, width - MARGIN * 2)
@@ -435,6 +526,121 @@ export class WallTexts {
     else text.raycast = () => {}
     this.group.add(text)
     this.disposables.push(text.geometry, material, texture)
+  }
+
+  /** 슬라이드 글자 그대로: 줄마다 **굵게** · ~~삭선~~ 을 읽어 한 글자씩 자간을 주며 그린다 */
+  private buildTypeset(
+    config: WallTextConfig,
+    type: TypeStyle,
+    lines: readonly string[],
+    face: WallFace,
+    x: number,
+    z: number,
+    width: number,
+    rotationY: number,
+    surface: number,
+    clickData: { wallTextZone: string; wallTextNormal: Vector3 } | undefined,
+  ): void {
+    const canvas = document.createElement('canvas')
+    const g = canvas.getContext('2d')
+    if (!g) return
+    const PX = Math.min(MAX_PX * 1.5, MAX_CANVAS / width)
+    const size = type.size
+    const lineH = size * (type.lineHeight ?? 1.3)
+    const tracking = (type.tracking ?? 0) * PX
+    const family = `'${type.font}', ${FONT}`
+    const fontOf = (bold: boolean) => `${bold ? type.boldWeight ?? 700 : type.weight} ${size * PX}px ${family}`
+    // 줄 → 글자 하나하나 (굵게 · 삭선)
+    const parsed = lines.map((line) => {
+      const chars: { ch: string; bold: boolean; strike: boolean }[] = []
+      let bold = false
+      let strike = false
+      for (let i = 0; i < line.length; i++) {
+        if (line.startsWith('**', i)) { bold = !bold; i += 1; continue }
+        if (line.startsWith('~~', i)) { strike = !strike; i += 1; continue }
+        chars.push({ ch: line[i], bold, strike })
+      }
+      while (chars.length > 0 && chars[chars.length - 1].ch === ' ') chars.pop()
+      return chars
+    })
+    const measure = (chars: { ch: string; bold: boolean }[]) =>
+      chars.reduce((sum, c) => {
+        g.font = fontOf(c.bold)
+        return sum + g.measureText(c.ch).width + tracking
+      }, 0) - (chars.length > 0 ? tracking : 0)
+    const draw = () => {
+      // 상자보다 긴 줄은 띄어쓰기에서 나눈다 (슬라이드와 글자 폭이 아주 조금 달라도 줄이 바뀌지 않게 5% 여유)
+      const rows: typeof parsed = []
+      const maxPx = width * PX
+      const limit = maxPx * 1.05
+      for (const chars of parsed) {
+        if (measure(chars) <= limit) { rows.push(chars); continue }
+        let start = 0
+        let lastSpace = -1
+        for (let i = 0; i < chars.length; i++) {
+          if (chars[i].ch === ' ') lastSpace = i
+          if (measure(chars.slice(start, i + 1)) > limit && lastSpace > start) {
+            rows.push(chars.slice(start, lastSpace))
+            start = lastSpace + 1
+          }
+        }
+        rows.push(chars.slice(start))
+      }
+      // 가운데 정렬 줄이 상자보다 조금 넓어도 잘리지 않게 캔버스는 여유 폭까지
+      canvas.width = Math.round(limit)
+      canvas.height = Math.max(1, Math.round(rows.length * lineH * PX))
+      g.clearRect(0, 0, canvas.width, canvas.height)
+      g.fillStyle = config.textColor
+      g.textBaseline = 'middle'
+      rows.forEach((chars, row) => {
+        const rowW = measure(chars)
+        let cx = type.align === 'center' ? (maxPx - rowW) / 2 : 0
+        const cy = (row + 0.5) * lineH * PX
+        const thickness = Math.max(1, size * PX * 0.07)
+        chars.forEach((c) => {
+          g.font = fontOf(c.bold)
+          const w = g.measureText(c.ch).width
+          g.fillText(c.ch, cx, cy)
+          if (c.strike) g.fillRect(cx, cy - thickness / 2, w + tracking, thickness)
+          cx += w + tracking
+        })
+      })
+      return rows.length
+    }
+    const rowCount = draw()
+    const height = rowCount * lineH
+    const texture = new CanvasTexture(canvas)
+    texture.colorSpace = SRGBColorSpace
+    texture.anisotropy = 8
+    const material = new MeshStandardMaterial({ map: texture, transparent: true, roughness: 0.92 })
+    // 캔버스가 상자보다 5% 넓으므로 판도 같은 비율로 (왼쪽 끝은 상자 왼쪽에 맞춤)
+    const planeW = width * 1.05
+    const mesh = new Mesh(new PlaneGeometry(planeW, height), material)
+    const top = config.top ?? 4.2
+    const along = new Vector3(face.right.x - face.left.x, 0, face.right.z - face.left.z).normalize()
+    const shift = (planeW - width) / 2
+    mesh.position.set(x + along.x * shift + face.normal.x * (surface + 0.012), top - height / 2, z + along.z * shift + face.normal.z * (surface + 0.012))
+    mesh.rotation.y = rotationY
+    if (clickData) Object.assign(mesh.userData, clickData)
+    else mesh.raycast = () => {}
+    this.group.add(mesh)
+    this.disposables.push(mesh.geometry, material, texture)
+    // 글꼴 파일을 받은 뒤 다시 그린다 (처음엔 기본 글꼴로 보일 수 있음)
+    if (typeof document !== 'undefined' && document.fonts) {
+      const sample = lines.join('').replace(/\*\*|~~/g, '')
+      const weights = new Set([type.weight, type.boldWeight ?? 700])
+      void Promise.all([...weights].map((w) => document.fonts.load(`${w} ${size * PX}px '${type.font}'`, sample))).then(() => {
+        const rowsNow = draw()
+        if (rowsNow !== rowCount) {
+          const h = rowsNow * lineH
+          mesh.geometry.dispose()
+          mesh.geometry = new PlaneGeometry(planeW, h)
+          mesh.position.y = top - h / 2
+          this.disposables.push(mesh.geometry)
+        }
+        texture.needsUpdate = true
+      })
+    }
   }
 }
 

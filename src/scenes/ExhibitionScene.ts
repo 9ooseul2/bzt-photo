@@ -694,6 +694,8 @@ export class ExhibitionScene implements SharedRoomHost {
     const caveBounds = this.cave?.getCameraBoundsAt(position.x, position.z)
     // 동굴 안에서는 카메라가 벽을 피하려고 저절로 돌아가지 않게 (글을 보는 방향이 그대로 유지되도록)
     this.thirdPersonCamera.setAutoSwingSuppressed(caveBounds !== undefined)
+    // 동굴 벽 영상은 동굴 안에 있을 때만 재생
+    this.cave?.setVideoActive(caveBounds !== undefined)
     return caveBounds ?? this.room.getCameraBounds()
   }
 
