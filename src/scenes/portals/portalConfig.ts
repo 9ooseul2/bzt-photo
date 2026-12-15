@@ -1,8 +1,8 @@
 import type { PortalConfig } from './types.ts'
 
-/** Outer opening dimensions keep the portal slightly smaller than the 3.8 m main entrance. */
-export const PORTAL_WIDTH = 2.35
-export const PORTAL_HEIGHT = 3.15
+/** 12-15: 마술쇼 동굴 입구와 같은 크기의 직사각형 문 (가로 1.8m × 세로 2.6m) */
+export const PORTAL_WIDTH = 1.8
+export const PORTAL_HEIGHT = 2.6
 /** Gives the simple wood arch enough presence without protruding far from its wall. */
 export const PORTAL_FRAME_WIDTH = 0.18
 export const PORTAL_FRAME_THICKNESS = 0.14
