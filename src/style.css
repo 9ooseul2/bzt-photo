@@ -11,10 +11,11 @@
 
 /*
  * 벽 글 글꼴: Gothic A1 (SIL Open Font License, public/fonts/GothicA1-LICENSE.txt).
- * 팀원 슬라이드에서 정한 글꼴. 무게 500 Medium · 600 SemiBold · 700 Bold · 800 ExtraBold.
+ * 팀원 슬라이드에서 정한 글꼴. 무게 400 Regular · 500 Medium · 600 SemiBold · 700 Bold · 800 ExtraBold.
  * 파일 크기를 줄이려고 자주 쓰는 한글 2,350자 + 엑셀 「글」의 모든 글자 + 영문 · 문장부호만 남김 (한 파일 약 110KB).
  * 벽 글이 있는 관에 들어갈 때만 내려받는다 (wallTexts.ts가 document.fonts.load로 요청).
  */
+@font-face { font-family: 'Gothic A1'; src: url('/fonts/GothicA1-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
 @font-face { font-family: 'Gothic A1'; src: url('/fonts/GothicA1-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
 @font-face { font-family: 'Gothic A1'; src: url('/fonts/GothicA1-600.woff2') format('woff2'); font-weight: 600; font-display: swap; }
 @font-face { font-family: 'Gothic A1'; src: url('/fonts/GothicA1-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }

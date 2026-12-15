@@ -1,22 +1,13 @@
 import {
-  BoxGeometry,
   CanvasTexture,
-  CatmullRomCurve3,
   Group,
   Mesh,
   MeshBasicMaterial,
-  MeshStandardMaterial,
   PlaneGeometry,
-  Shape,
-  ShapeGeometry,
   SRGBColorSpace,
   Texture,
-  TubeGeometry,
-  Vector3,
 } from 'three'
 import {
-  PORTAL_FRAME_THICKNESS,
-  PORTAL_FRAME_WIDTH,
   PORTAL_HEIGHT,
   PORTAL_BASE_OPACITY,
   PORTAL_PULSE_AMPLITUDE,
@@ -47,7 +38,7 @@ export class PortalDoor {
 
   dispose(): void {
     const geometries = new Set<BufferGeometryLike>()
-    const materials = new Set<MeshBasicMaterial | MeshStandardMaterial>()
+    const materials = new Set<MeshBasicMaterial>()
     const textures = new Set<Texture>()
     this.group.traverse((object) => {
       if (!(object instanceof Mesh)) return
@@ -56,7 +47,7 @@ export class PortalDoor {
       for (const material of objectMaterials) {
         const textured = material as MeshBasicMaterial
         if (textured.map) textures.add(textured.map)
-        materials.add(material as MeshBasicMaterial | MeshStandardMaterial)
+        materials.add(material as MeshBasicMaterial)
       }
     })
     for (const geometry of geometries) geometry.dispose()
@@ -66,7 +57,7 @@ export class PortalDoor {
   }
 }
 
-type BufferGeometryLike = BoxGeometry | PlaneGeometry | ShapeGeometry | TubeGeometry
+type BufferGeometryLike = PlaneGeometry
 
 /** Keeps every primitive used by the temporary portal exterior in one replaceable function. */
 export function createPortalVisual(config: PortalConfig): PortalVisual {
@@ -74,30 +65,7 @@ export function createPortalVisual(config: PortalConfig): PortalVisual {
   group.name = `portal:${config.id}`
   group.userData.portalId = config.id
 
-  const straightHeight = PORTAL_HEIGHT - PORTAL_WIDTH / 2
-  const frameRadius = PORTAL_WIDTH / 2 - PORTAL_FRAME_WIDTH / 2
-  // 문틀은 색을 넣지 않고 짙은 회색 (4관 개편 결정)
-  const frameMaterial = new MeshStandardMaterial({ color: '#4a4b4d', roughness: 0.7, metalness: 0 })
-  const pillarGeometry = new BoxGeometry(PORTAL_FRAME_WIDTH, straightHeight, PORTAL_FRAME_THICKNESS)
-  const leftPillar = new Mesh(pillarGeometry, frameMaterial)
-  const rightPillar = leftPillar.clone()
-  leftPillar.position.set(-frameRadius, straightHeight / 2, 0)
-  rightPillar.position.set(frameRadius, straightHeight / 2, 0)
-
-  const archPoints = Array.from({ length: 25 }, (_, index) => {
-    const angle = (index / 24) * Math.PI
-    return new Vector3(Math.cos(angle) * frameRadius, straightHeight + Math.sin(angle) * frameRadius, 0)
-  })
-  const arch = new Mesh(
-    new TubeGeometry(new CatmullRomCurve3(archPoints), 32, PORTAL_FRAME_WIDTH / 2, 10, false),
-    frameMaterial,
-  )
-
-  for (const framePart of [leftPillar, rightPillar, arch]) {
-    framePart.castShadow = false
-    framePart.receiveShadow = true
-  }
-
+  // 12-15: 아치형 문틀을 없애고 마술쇼 동굴 입구와 같은 크기의 직사각형 문으로 (벽에서 튀어나오지 않게)
   const portalTexture = createPortalTexture()
   // 문 안쪽은 검정: 다른 공간으로 넘어가는 입구라는 표시 (벽이 비치지 않게 불투명)
   const portalMaterial = new MeshBasicMaterial({
@@ -105,34 +73,22 @@ export function createPortalVisual(config: PortalConfig): PortalVisual {
     transparent: false,
     opacity: PORTAL_BASE_OPACITY,
   })
-  const portalSurface = new Mesh(createArchShapeGeometry(), portalMaterial)
+  const portalSurface = new Mesh(new PlaneGeometry(PORTAL_WIDTH, PORTAL_HEIGHT), portalMaterial)
   portalSurface.name = `${config.id}:light`
-  portalSurface.position.z = PORTAL_FRAME_THICKNESS / 2 + 0.006
+  portalSurface.position.set(0, PORTAL_HEIGHT / 2, 0.006)
   portalSurface.renderOrder = 1
 
   // 문 안 검은 면에 가는 곳 이름 (움직이지 않음): '2관 · 한 사람' → 크게 '2관', 아래 작게 '한 사람'
   // 12-13: 예전 문 위에 떠 있던 이름표는 없앰 (문 안 이름으로 대신)
   const { mesh: inside, texture: insideTexture } = createInsideName(config.label)
   inside.name = `${config.id}:inside-name`
-  inside.position.set(0, INSIDE_NAME_CENTER, PORTAL_FRAME_THICKNESS / 2 + 0.012)
+  inside.position.set(0, INSIDE_NAME_CENTER, 0.012)
   inside.renderOrder = 2
 
-  group.add(leftPillar, rightPillar, arch, portalSurface, inside)
+  group.add(portalSurface, inside)
   // Retained through materials, but naming the texture keeps resource ownership clear to future GLB work.
   group.userData.portalTextures = [portalTexture, insideTexture]
   return { group, portalMaterial }
-}
-
-function createArchShapeGeometry(): ShapeGeometry {
-  const halfWidth = PORTAL_WIDTH / 2
-  const straightHeight = PORTAL_HEIGHT - halfWidth
-  const shape = new Shape()
-  shape.moveTo(-halfWidth, 0)
-  shape.lineTo(halfWidth, 0)
-  shape.lineTo(halfWidth, straightHeight)
-  shape.absarc(0, straightHeight, halfWidth, 0, Math.PI, false)
-  shape.lineTo(-halfWidth, 0)
-  return new ShapeGeometry(shape, 28)
 }
 
 function createPortalTexture(): CanvasTexture {
@@ -155,7 +111,7 @@ function createPortalTexture(): CanvasTexture {
 }
 
 /** 문 안 이름의 가운데 높이(m) */
-const INSIDE_NAME_CENTER = 1.85
+const INSIDE_NAME_CENTER = 1.6
 
 /** 문 안 검은 면에 쓰는 이름: '·' 앞은 크게(관 번호), 뒤는 작게(관 이름). '·'가 없으면 한 줄 */
 function createInsideName(label: string): { mesh: Mesh<PlaneGeometry, MeshBasicMaterial>; texture: CanvasTexture } {

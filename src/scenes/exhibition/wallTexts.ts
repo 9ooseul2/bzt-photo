@@ -29,6 +29,8 @@ export interface WallTextConfig {
    * 둘 다 벽 왼쪽 끝부터 m. end가 to보다 크면 칠하는 면만 end까지 늘어나고 글 너비는 그대로
    */
   paintFade?: { start: number; end: number; linear?: boolean }
+  /** 칠을 벽 전체 높이가 아니라 이 높이 사이에만 (m, 바닥 기준). 글 상자 밑 가는 선처럼 쓴다 */
+  paintBand?: { bottom: number; top: number }
   textColor: string
   /** 작은 글씨이자 구역 이름 (예: '1-1 선언문'). 사진 제목과 같으면 확대 화면에서 사진과 한 묶음이 된다 */
   zone?: string
@@ -65,8 +67,8 @@ export interface WallTextConfig {
 }
 
 /**
- * 글자 모양 (슬라이드 값 그대로). size · tracking은 m 단위 (슬라이드 1pt = 0.0111m).
- * lines 안에서 **굵게**, ~~삭선~~, 빈 문자열 = 빈 줄.
+ * 글자 모양 (슬라이드 값 그대로). size · tracking은 m 단위 (1관 슬라이드 1pt = 0.0111m, 2관 슬라이드 1pt = 0.0133m).
+ * lines 안에서 **굵게**, ~~삭선~~, __밑줄__, 빈 문자열 = 빈 줄.
  */
 export interface TypeStyle {
   /** 글꼴 이름 (예: 'Gothic A1'). 사이트에 글꼴 파일이 있어야 함 (style.css @font-face) */
@@ -248,7 +250,7 @@ export function readingTextFor(configs: readonly WallTextConfig[] | undefined, z
   let typedHeading = ''
   for (const part of parts) {
     if (part.lines) {
-      const plain = part.lines.map((line) => line.replace(/\*\*/g, '').trim())
+      const plain = part.lines.map((line) => line.replace(/\*\*|__/g, '').trim())
       if (part.reading === 'label') continue
       if (part.reading === 'title') {
         typedHeading = typedHeading || plain.join(' ').trim()
@@ -362,8 +364,11 @@ export class WallTexts {
           this.disposables.push(alpha)
         }
       }
-      const paint = new Mesh(new PlaneGeometry(paintWidth, wallHeight), material)
-      paint.position.set(px + face.normal.x * (surface + 0.004), wallHeight / 2, pz + face.normal.z * (surface + 0.004))
+      const band = config.paintBand
+      // 띠(선)는 넓은 칠 위에 보이도록 조금 더 앞에
+      const lift = band ? 0.007 : 0.004
+      const paint = new Mesh(new PlaneGeometry(paintWidth, band ? band.top - band.bottom : wallHeight), material)
+      paint.position.set(px + face.normal.x * (surface + lift), band ? (band.top + band.bottom) / 2 : wallHeight / 2, pz + face.normal.z * (surface + lift))
       paint.rotation.y = rotationY
       paint.receiveShadow = true
       // 투명한 칠(그라디언트)은 글보다 먼저 그려야 글 뒤가 비어 보이지 않음
@@ -528,7 +533,7 @@ export class WallTexts {
     this.disposables.push(text.geometry, material, texture)
   }
 
-  /** 슬라이드 글자 그대로: 줄마다 **굵게** · ~~삭선~~ 을 읽어 한 글자씩 자간을 주며 그린다 */
+  /** 슬라이드 글자 그대로: 줄마다 **굵게** · ~~삭선~~ · __밑줄__ 을 읽어 한 글자씩 자간을 주며 그린다 */
   private buildTypeset(
     config: WallTextConfig,
     type: TypeStyle,
@@ -552,13 +557,15 @@ export class WallTexts {
     const fontOf = (bold: boolean) => `${bold ? type.boldWeight ?? 700 : type.weight} ${size * PX}px ${family}`
     // 줄 → 글자 하나하나 (굵게 · 삭선)
     const parsed = lines.map((line) => {
-      const chars: { ch: string; bold: boolean; strike: boolean }[] = []
+      const chars: { ch: string; bold: boolean; strike: boolean; under: boolean }[] = []
       let bold = false
       let strike = false
+      let under = false
       for (let i = 0; i < line.length; i++) {
         if (line.startsWith('**', i)) { bold = !bold; i += 1; continue }
         if (line.startsWith('~~', i)) { strike = !strike; i += 1; continue }
-        chars.push({ ch: line[i], bold, strike })
+        if (line.startsWith('__', i)) { under = !under; i += 1; continue }
+        chars.push({ ch: line[i], bold, strike, under })
       }
       while (chars.length > 0 && chars[chars.length - 1].ch === ' ') chars.pop()
       return chars
@@ -602,6 +609,7 @@ export class WallTexts {
           const w = g.measureText(c.ch).width
           g.fillText(c.ch, cx, cy)
           if (c.strike) g.fillRect(cx, cy - thickness / 2, w + tracking, thickness)
+          if (c.under) g.fillRect(cx, cy + size * PX * 0.58, w + tracking, thickness)
           cx += w + tracking
         })
       })
@@ -627,7 +635,7 @@ export class WallTexts {
     this.disposables.push(mesh.geometry, material, texture)
     // 글꼴 파일을 받은 뒤 다시 그린다 (처음엔 기본 글꼴로 보일 수 있음)
     if (typeof document !== 'undefined' && document.fonts) {
-      const sample = lines.join('').replace(/\*\*|~~/g, '')
+      const sample = lines.join('').replace(/\*\*|~~|__/g, '')
       const weights = new Set([type.weight, type.boldWeight ?? 700])
       void Promise.all([...weights].map((w) => document.fonts.load(`${w} ${size * PX}px '${type.font}'`, sample))).then(() => {
         const rowsNow = draw()
