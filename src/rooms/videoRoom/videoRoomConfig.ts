@@ -58,12 +58,12 @@ export const VIDEO_ROOM_LIGHTING: RoomLightingConfig = {
  * 영상은 public/videos 폴더에 넣거나, 외부 저장소 주소('https://...')를 적는다.
  */
 export const VIDEO_ROOM_CINEMA: CinemaConfig = {
-  videoUrl: '/videos/sample-video.mp4',
+  videoUrl: '/videos/video-hall.mp4',
   // 포스터를 쓰려면 public/videos 폴더에 이미지를 넣고 아래 줄 앞의 // 를 지운다. 지금은 영상 첫 장면을 쓴다.
   // posterUrl: '/videos/poster.jpg',
   screenMessage: '좌석에 앉으면 재생됩니다',
   entryNotice: '빈 좌석을 클릭하면 영상을 처음부터 시청할 수 있습니다',
-  screen: { width: 9.6, centerY: 3.4, z: -depth / 2 + 0.2, borderColor: '#e6e0d6' },
+  screen: { width: 9.6, centerY: 3.4, z: -depth / 2 + 0.2, borderColor: '#000000' },
   seating: {
     rowZ: [-4.6, -2.5, -0.4, 1.7, 3.8],
     offsets: [1.3, 2.3, 4.1, 5.1],
