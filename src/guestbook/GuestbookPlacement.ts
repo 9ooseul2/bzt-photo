@@ -1,19 +1,21 @@
 import type { GuestbookEntry } from './types.ts'
 
-export const GUESTBOOK_ROOM_DIMENSIONS = { width: 26, depth: 20, wallHeight: 6.4 }
+/** 12-16: 실제 비서재처럼 아늑하게 26 × 20 × 6.4m → 18 × 14 × 4.5m (테이블 · 의자가 방에 비해 너무 작아 보여서) */
+export const GUESTBOOK_ROOM_DIMENSIONS = { width: 18, depth: 14, wallHeight: 4.5 }
 
 /**
  * 방명록 벽 배치: 정면·양옆 세 벽에 랜덤으로, 이웃과 살짝 겹치게 붙인다 (입구 벽은 비워 둔다).
  * - 위치는 글 id로 정해져서, 다시 들어와도 같은 글은 같은 자리에 있다.
  * - 나중에 쓴 글이 위에 붙는다 (겹친 곳을 누르면 위 글이 열린다).
- * - 지금 크기로 더 붙일 자리가 없으면(약 350개) 모든 포스트잇을 한 단계 작게 해서 처음부터 다시 붙인다.
+ * - 지금 크기로 더 붙일 자리가 없으면 모든 포스트잇을 한 단계 작게 해서 처음부터 다시 붙인다.
  *
  * 숫자만 바꿔서 느낌을 조절할 수 있다:
  * - POSTIT_SIZES: 포스트잇 한 변 길이(m). 앞에서부터 쓰고, 자리가 모자라면 다음 크기로 넘어간다.
  * - OVERLAP_SPACING: 이웃 포스트잇 중심 사이 최소 거리 (포스트잇 크기 대비). 1 = 안 겹침, 0.7 = 최대 30% 겹침
  * - LAYER_OFFSET: 겹쳐 붙을 때 한 겹마다 벽에서 앞으로 나오는 거리(m)
  */
-const POSTIT_SIZES = [0.92, 0.8, 0.68] as const
+// 12-16: 방을 줄이면서 포스트잇도 작게 (예전 0.92 · 0.8 · 0.68)
+const POSTIT_SIZES = [0.7, 0.6, 0.5] as const
 const OVERLAP_SPACING = 0.7
 const LAYER_OFFSET = 0.012
 const WALL_INSET = 0.18
@@ -26,9 +28,10 @@ type WallId = 'north' | 'east' | 'west'
 
 /** 포스트잇이 붙을 수 있는 영역: 벽 가로(u)와 높이(y). 포스트잇 가장자리가 이 안에 들어온다. */
 const REGIONS: ReadonlyArray<{ wall: WallId; u0: number; u1: number; y0: number; y1: number }> = [
-  { wall: 'north', u0: -12.6, u1: 12.6, y0: 0.55, y1: 6.2 },
-  { wall: 'east', u0: -9.6, u1: 9.6, y0: 0.55, y1: 6.2 },
-  { wall: 'west', u0: -9.6, u1: 9.6, y0: 0.55, y1: 6.2 },
+  // 북쪽 벽은 굿즈샵 문(x −6.9 ~ −5.1)과 가운데 마무리 시(x −4.2 ~ 4.2) 자리를 비우고 오른쪽에만
+  { wall: 'north', u0: 4.6, u1: 8.6, y0: 0.55, y1: 4.3 },
+  { wall: 'east', u0: -6.6, u1: 6.6, y0: 0.55, y1: 4.3 },
+  { wall: 'west', u0: -6.6, u1: 6.6, y0: 0.55, y1: 4.3 },
 ]
 
 interface Spot { wall: WallId; u: number; y: number; layer: number }

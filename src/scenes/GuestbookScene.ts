@@ -20,11 +20,16 @@ import { KeyboardMovementControls } from '../controls/KeyboardMovementControls.t
 import { MovementInput } from '../controls/MovementInput.ts'
 import { VirtualJoystick } from '../controls/VirtualJoystick.ts'
 import { captureFreePhoto } from '../photo/photoShot.ts'
-import { createFrogVisitorModel, FROG_VISITOR_CONFIG, type FrogVisitorVisual } from '../characters/models/FrogVisitorModel.ts'
+import { createFrogVisitorModel, FROG_VISITOR_CONFIG, KKEBOOK_SEAT_BOTTOM, type FrogVisitorVisual } from '../characters/models/FrogVisitorModel.ts'
 import { GridPathfinder } from '../characters/pathfinding/GridPathfinder.ts'
 import { VisitorOverheadDisplay } from '../characters/VisitorOverheadDisplay.ts'
 import { GuestbookPostits } from '../guestbook/GuestbookPostits.ts'
-import { GUESTBOOK_ROOM_CONFIG } from '../guestbook/guestbookRoomConfig.ts'
+import { GuestbookFurniture, getGuestbookFurnitureObstacles, type GuestbookSeat } from '../guestbook/GuestbookFurniture.ts'
+import { GUESTBOOK_WALL_TEXTS } from '../guestbook/guestbookWallTexts.ts'
+import { WallTexts } from './exhibition/wallTexts.ts'
+import { RoomNotice } from '../ui/RoomNotice.ts'
+import { SeatKeyHint } from '../ui/SeatKeyHint.ts'
+import { GUESTBOOK_ROOM_APPEARANCE, GUESTBOOK_ROOM_CONFIG } from '../guestbook/guestbookRoomConfig.ts'
 import type { GuestbookEntry } from '../guestbook/types.ts'
 import { EmotionStateStore } from '../user/EmotionState.ts'
 import { ThirdPersonCamera } from './cameras/ThirdPersonCamera.ts'
@@ -37,6 +42,11 @@ import { PortalSet, type PortalInstance } from './portals/PortalSet.ts'
 import { RemoteVisitors } from '../realtime/RemoteVisitors.ts'
 import type { LocalVisitorSnapshot, SharedRoomHost } from '../realtime/SharedRoomSession.ts'
 import type { PortalAction } from './portals/types.ts'
+
+/** 키보드로 다닐 때 "Space 앉기"를 띄우는 거리 (앉기 전에 서는 자리에서) */
+const SEAT_KEY_HINT_DISTANCE = 1.0
+/** 이만큼 가까우면 걸어가지 않고 바로 앉는다 */
+const SEAT_ALREADY_NEAR = 0.35
 
 interface PointerInteraction {
   button: number
@@ -75,6 +85,21 @@ export class GuestbookScene implements SharedRoomHost {
   private readonly pointer = new Vector2()
   private pointerInteraction: PointerInteraction | undefined
   private readonly postits: GuestbookPostits
+  /** 비서재처럼 꾸민 가구 (테이블 · 책장 · 조명 …) */
+  private readonly furniture = new GuestbookFurniture()
+  /** 북쪽 벽 가운데 마무리 시 */
+  private readonly wallTexts: WallTexts
+  /** 걸어가는 중인 의자 · 벤치 자리 */
+  private pendingSeat: GuestbookSeat | undefined
+  /** 지금 앉아 있는 자리 */
+  private seatedAt: GuestbookSeat | undefined
+  private seatedSince = 0
+  private seatTakenNotice: RoomNotice | undefined
+  private readonly seatKeyHint: SeatKeyHint
+  private seatKeyTarget: GuestbookSeat | undefined
+  private readonly seatHintPosition = new Vector3()
+  /** 키보드로 걸은 적이 있으면 "Space 앉기" 안내를 띄운다 (휴대폰 조이스틱에는 Space가 없음) */
+  private hasUsedKeyboard = false
   private readonly portalApproach: PortalApproach
   private readonly portals: PortalSet
   private readonly raycaster = new Raycaster()
@@ -107,7 +132,7 @@ export class GuestbookScene implements SharedRoomHost {
     container.append(this.renderer.domElement)
     this.canvas = this.renderer.domElement
 
-    this.room = new ExhibitionRoom(GUESTBOOK_ROOM_CONFIG)
+    this.room = new ExhibitionRoom(GUESTBOOK_ROOM_CONFIG, GUESTBOOK_ROOM_APPEARANCE, getGuestbookFurnitureObstacles())
     this.frogVisual = createFrogVisitorModel(customization)
     this.character = new VisitorCharacter(this.frogVisual, this.room.navigation.spawnPoint, FROG_VISITOR_CONFIG)
     this.closeCameraFade = new CloseCameraFade(this.character.root)
@@ -118,7 +143,11 @@ export class GuestbookScene implements SharedRoomHost {
     this.character.body.add(this.overheadDisplay.group)
     this.pathfinder = new GridPathfinder(this.room.navigation, this.character.collisionRadius)
     this.character.setCollisionCheck((point) => this.pathfinder.canStandAt(point))
-    this.remoteVisitors = new RemoteVisitors(this.pathfinder, this.room.navigation.spawnPoint)
+    this.remoteVisitors = new RemoteVisitors(this.pathfinder, this.room.navigation.spawnPoint, this.furniture.seats)
+    // 바닥: 가벼운 루프 카펫 무늬 (재질은 furniture가 정리)
+    this.room.floor.mesh.material.dispose()
+    this.room.floor.mesh.material = this.furniture.createCarpet(GUESTBOOK_ROOM_APPEARANCE.floorColor ?? '#3a3a3d')
+    this.wallTexts = new WallTexts(GUESTBOOK_WALL_TEXTS, GUESTBOOK_ROOM_CONFIG, '방명록')
     this.postits = new GuestbookPostits(entries)
     this.portals = new PortalSet(GUESTBOOK_PORTALS, this.room.exteriorWalls, this.pathfinder)
     this.portalApproach = new PortalApproach(
@@ -127,11 +156,12 @@ export class GuestbookScene implements SharedRoomHost {
       this.pathfinder,
       (portal) => this.onPortalEnter(portal.config.action),
     )
-    this.scene.add(this.room.group, this.character.root, this.destinationMarker.mesh, this.postits.group, this.portals.group, this.remoteVisitors.group)
+    this.scene.add(this.room.group, this.furniture.group, this.wallTexts.group, this.character.root, this.destinationMarker.mesh, this.postits.group, this.portals.group, this.remoteVisitors.group)
     this.createLighting()
     this.thirdPersonCamera.update(this.character.getCameraTarget(), this.room.getCameraOccluders(), this.room.getCameraBounds())
     this.registerPointerControls()
-    this.keyboardControls = new KeyboardMovementControls(this.movementInput, () => this.interactionEnabled, () => this.character.jump())
+    this.keyboardControls = new KeyboardMovementControls(this.movementInput, () => this.interactionEnabled, this.onSpaceKey)
+    this.seatKeyHint = new SeatKeyHint(this.container)
     this.joystick = new VirtualJoystick(this.container, this.movementInput)
     this.jumpButton = new JumpButton(this.container, () => this.character.jump())
     this.resize()
@@ -173,8 +203,8 @@ export class GuestbookScene implements SharedRoomHost {
       destination: destination ? { x: destination.x, z: destination.z } : null,
       directMoving: this.character.isDirectMoving,
       jumping: this.character.isJumping,
-      seatId: null,
-      seatAt: 0,
+      seatId: this.seatedAt?.id ?? null,
+      seatAt: this.seatedSince,
     }
   }
 
@@ -202,6 +232,10 @@ export class GuestbookScene implements SharedRoomHost {
     this.overheadDisplay.dispose()
     this.frogVisual.dispose()
     this.remoteVisitors.dispose()
+    this.furniture.dispose()
+    this.wallTexts.dispose()
+    this.seatKeyHint.dispose()
+    this.seatTakenNotice?.dispose()
     this.destinationMarker.dispose()
     this.postits.dispose()
     this.portals.dispose()
@@ -218,6 +252,7 @@ export class GuestbookScene implements SharedRoomHost {
     if (!enabled) {
       this.postits.setHovered(undefined)
       this.portalApproach.cancel()
+      this.cancelPendingSeat()
     }
   }
 
@@ -239,17 +274,18 @@ export class GuestbookScene implements SharedRoomHost {
 
   private createLighting(): void {
     this.scene.background = new Color('#b9c1c5')
-    this.scene.add(new HemisphereLight('#fffaf0', '#72716c', 1.85))
+    // 12-15: 흰 천장이 어둡게 보이지 않게 아래쪽(바닥에서 올라오는) 빛을 밝게
+    this.scene.add(new HemisphereLight('#fffaf0', '#b9b4aa', 1.85))
     const light = new DirectionalLight('#fff4dc', 3.1)
     light.position.set(7, 15, 9)
     light.castShadow = true
     light.shadow.mapSize.set(2048, 2048)
     // 매끈한 곡면(캐릭터)에 생기는 물결 무늬 그림자를 막는 보정값
     light.shadow.normalBias = 0.04
-    light.shadow.camera.left = -22
-    light.shadow.camera.right = 22
-    light.shadow.camera.top = 18
-    light.shadow.camera.bottom = -18
+    light.shadow.camera.left = -12
+    light.shadow.camera.right = 12
+    light.shadow.camera.top = 10
+    light.shadow.camera.bottom = -10
     this.scene.add(light)
   }
 
@@ -317,6 +353,14 @@ export class GuestbookScene implements SharedRoomHost {
       this.onEntrySelected(entry)
       return
     }
+    const seat = this.getSeatAtRay()
+    if (seat) {
+      if (this.seatedAt?.id !== seat.id && this.pendingSeat?.id !== seat.id) this.startSeating(seat)
+      return
+    }
+    // 앉아 있다가 다른 곳을 누르면 먼저 일어난다
+    if (this.seatedAt) this.standUp()
+    this.cancelPendingSeat()
     const portal = this.getPortalAtRay()
     if (portal) {
       this.portalApproach.start(portal)
@@ -339,7 +383,128 @@ export class GuestbookScene implements SharedRoomHost {
     const entry = hit ? this.postits.getEntryFromObject(hit.object) : undefined
     this.postits.setHovered(entry)
     const portal = entry ? undefined : this.getPortalAtRay()
-    this.canvas.style.cursor = entry || portal ? 'pointer' : 'default'
+    const seat = entry || portal ? undefined : this.getSeatAtRay()
+    this.canvas.style.cursor = entry || portal || seat ? 'pointer' : 'default'
+  }
+
+  /** 누른 곳이 의자 · 벤치면 (가까운 벽 · 포스트잇이 앞에 있으면 아님) */
+  private getSeatAtRay(): GuestbookSeat | undefined {
+    const hit = this.raycaster.intersectObject(this.furniture.seatTargets, true)[0]
+    if (!hit) return undefined
+    const roomHit = this.raycaster.intersectObject(this.room.group, true)[0]
+    if (roomHit && roomHit.distance < hit.distance) return undefined
+    return this.furniture.getSeatFromObject(hit.object)
+  }
+
+  /** 의자 앞(뒤)까지 걸어간 뒤 앉는다. 다른 관람객이 앉아 있으면 안내만 한다 */
+  private startSeating(seat: GuestbookSeat): void {
+    if (this.remoteVisitors.isSeatTaken(seat.id)) {
+      this.showSeatTakenNotice()
+      return
+    }
+    this.portalApproach.cancel()
+    if (this.seatedAt) this.standUp()
+    this.pendingSeat = seat
+    const position = this.character.root.position
+    if (Math.hypot(position.x - seat.approachPoint.x, position.z - seat.approachPoint.z) <= SEAT_ALREADY_NEAR) return
+    const path = this.pathfinder.findPath(position, seat.approachPoint)
+    if (!this.character.setPath(path)) {
+      this.pendingSeat = undefined
+      return
+    }
+    this.destinationMarker.show(seat.approachPoint)
+  }
+
+  private updatePendingSeat(): void {
+    const seat = this.pendingSeat
+    if (!seat || this.character.isMoving) return
+    this.pendingSeat = undefined
+    this.destinationMarker.hide()
+    // 걸어오는 동안 다른 관람객이 먼저 앉았으면 앉지 않는다
+    if (this.remoteVisitors.isSeatTaken(seat.id)) {
+      this.showSeatTakenNotice()
+      return
+    }
+    this.character.sitAt(seat.position, seat.facing, seat.seatTop - KKEBOOK_SEAT_BOTTOM)
+    this.seatedAt = seat
+    this.seatedSince = Date.now()
+  }
+
+  private standUp(): void {
+    const seat = this.seatedAt
+    if (!seat) return
+    this.seatedAt = undefined
+    this.character.standAt(seat.approachPoint)
+  }
+
+  private cancelPendingSeat(): void {
+    if (!this.pendingSeat) return
+    this.pendingSeat = undefined
+    this.character.clearPath()
+    this.destinationMarker.hide()
+  }
+
+  /** 실시간 함께 있기: 같은 자리를 다른 관람객이 먼저 골랐으면 일어난다 */
+  yieldSeat(): void {
+    if (!this.seatedAt) return
+    this.standUp()
+    this.showSeatTakenNotice()
+  }
+
+  private showSeatTakenNotice(): void {
+    this.seatTakenNotice?.dispose()
+    this.seatTakenNotice = new RoomNotice(this.container, '다른 관람객이 앉아 있어요', 2200)
+  }
+
+  /** Space: 앉아 있으면 일어나고, "Space 앉기" 안내가 떠 있으면 앉고, 그 밖에는 점프 */
+  private readonly onSpaceKey = (): void => {
+    if (!this.interactionEnabled) return
+    if (this.seatedAt) {
+      this.standUp()
+      return
+    }
+    if (this.seatKeyTarget) {
+      this.startSeating(this.seatKeyTarget)
+      return
+    }
+    this.character.jump()
+  }
+
+  /** 키보드로 다니는 관람객에게만: 의자 · 벤치 가까이 서면 "Space 앉기", 앉아 있으면 "Space 일어나기" */
+  private updateSeatKeyHint(): void {
+    const hint = this.seatKeyHint
+    this.seatKeyTarget = undefined
+    if (!this.hasUsedKeyboard || !this.interactionEnabled || this.pendingSeat) {
+      hint.hide()
+      return
+    }
+    if (this.seatedAt) {
+      hint.showDocked('일어나기')
+      return
+    }
+    const position = this.character.root.position
+    let nearest: GuestbookSeat | undefined
+    let nearestDistance = SEAT_KEY_HINT_DISTANCE
+    for (const seat of this.furniture.seats) {
+      if (this.remoteVisitors.isSeatTaken(seat.id)) continue
+      const distance = Math.hypot(position.x - seat.approachPoint.x, position.z - seat.approachPoint.z)
+      if (distance <= nearestDistance) {
+        nearest = seat
+        nearestDistance = distance
+      }
+    }
+    if (!nearest) {
+      hint.hide()
+      return
+    }
+    this.seatHintPosition.copy(nearest.hintPoint).project(this.thirdPersonCamera.camera)
+    if (this.seatHintPosition.z > 1) {
+      hint.hide()
+      return
+    }
+    const { clientWidth, clientHeight } = this.container
+    this.seatKeyTarget = nearest
+    hint.showAt(((this.seatHintPosition.x + 1) / 2) * clientWidth, ((1 - this.seatHintPosition.y) / 2) * clientHeight, '앉기')
   }
 
   /** A portal remains non-interactive when a room wall is physically in front of it. */
@@ -368,9 +533,13 @@ export class GuestbookScene implements SharedRoomHost {
   private applyDirectMovementInput(): void {
     const { forward, right } = this.interactionEnabled ? this.movementInput.axes : { forward: 0, right: 0 }
     const isActive = forward !== 0 || right !== 0
+    if (isActive && this.movementInput.has('keyboard')) this.hasUsedKeyboard = true
+    // 앉아 있을 때 방향키 · 조이스틱을 움직이면 먼저 일어나서 의자 앞에 선 뒤 걷는다
+    if (isActive && this.seatedAt) this.standUp()
     if (isActive && !this.wasDirectMoving) {
       // Walking by hand takes over from any click-started approach.
       this.portalApproach.cancel()
+      this.cancelPendingSeat()
       this.destinationMarker.hide()
     }
     this.wasDirectMoving = isActive
@@ -401,6 +570,8 @@ export class GuestbookScene implements SharedRoomHost {
     const wasMoving = this.character.isMoving
     this.character.update(deltaSeconds)
     if (wasMoving && !this.character.isMoving) this.destinationMarker.hide()
+    this.updatePendingSeat()
+    this.updateSeatKeyHint()
     this.destinationMarker.update(deltaSeconds)
     this.remoteVisitors.update(deltaSeconds, now, this.character.root.position)
     this.postits.update(now)
