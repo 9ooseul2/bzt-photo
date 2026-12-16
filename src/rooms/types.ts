@@ -1,3 +1,4 @@
+import type { BenchConfig } from '../scenes/exhibition/benches/RoomBenches.ts'
 import type { WallTextConfig } from '../scenes/exhibition/wallTexts.ts'
 import type { FloorMarkSpot } from '../scenes/exhibition/floorMarks.ts'
 import type { CaveConfig } from '../scenes/exhibition/cave/CaveCorner.ts'
@@ -56,4 +57,6 @@ export interface ExhibitionRoomDefinition {
   floorMarks?: readonly FloorMarkSpot[]
   /** 구역 글 벽면 (관 색으로 칠한 구간 + 글) */
   wallTexts?: readonly WallTextConfig[]
+  /** 앉아서 벽 글을 읽는 벤치 (4관 광장) */
+  benches?: readonly BenchConfig[]
 }

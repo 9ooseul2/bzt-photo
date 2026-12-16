@@ -25,7 +25,7 @@ export const PORTAL_LABEL_FLOAT_PERIOD = 3.2
 
 export const GUESTBOOK_PORTALS: PortalConfig[] = [
   // From inside while facing south, positive wall-local X appears on the viewer's left.
-  { id: 'to-gallery', wallId: 'guestbook-wall-south', offsetX: 6, label: '전시실로 돌아가기', action: 'return-to-gallery' },
+  { id: 'to-gallery', wallId: 'guestbook-wall-south', offsetX: 6, label: '전시실로 돌아가기', action: 'return-to-gallery', sign: 'BACK' },
   // 12-15: 굿즈샵 문은 처음 들어왔을 때 보이는 맞은편(북쪽) 벽의 왼쪽으로 (북쪽 벽은 x가 그대로 왼쪽→오른쪽)
   { id: 'gift-shop', wallId: 'guestbook-wall-north', offsetX: -6, label: 'GIFT SHOP', action: 'open-gift-shop' },
 ]

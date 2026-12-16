@@ -51,7 +51,8 @@ const BENCHES: ReadonlyArray<{ x: number; z: number; face: number }> = [
 ]
 /** 스탠드 두 개: 처음 서는 쪽 왼쪽 구석 + 대각선 맞은편 구석 */
 /** 굿즈샵 문(북쪽 벽 x −6, 높이 2.6m) 위 EXIT 글자 (width · height = 글자가 차지하는 대략의 크기) */
-const EXIT_SIGN = { x: -6, y: 3.0, width: 0.9, height: 0.34 }
+/** 12-17: 전시실 문 위 NEXT · BACK 글자와 같은 높이(문 바로 위 2.8m)로 맞춤 */
+const EXIT_SIGN = { x: -6, y: 2.8, width: 0.9, height: 0.34 }
 const LAMPS = [
   { x: -width / 2 + 0.8, z: depth / 2 - 0.9 },
   { x: width / 2 - 0.8, z: -depth / 2 + 0.9 },
