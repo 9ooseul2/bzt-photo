@@ -121,7 +121,7 @@ export class PhotoPreview {
         })
       }
       addButton('사진 저장', () => this.download(fileName), true)
-      hint.textContent = 'PNG 파일(1080×1350)로 저장돼요. 인스타그램 피드 비율이에요.'
+      hint.textContent = 'PNG 파일(1080×1350)로 저장돼요.'
     }
 
     this.host.querySelector('.photo-preview__close')!.addEventListener('click', this.close)
