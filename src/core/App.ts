@@ -8,6 +8,7 @@ import { Prologue, shouldShowPrologue } from '../ui/Prologue.ts'
 import { ViewingGuide } from '../ui/ViewingGuide.ts'
 import { GuestbookUi } from '../ui/GuestbookUi.ts'
 import { PhotoPreview } from '../ui/PhotoPreview.ts'
+import { PhotoRetakeBar } from '../ui/PhotoRetakeBar.ts'
 import { composePhotoCard } from '../photo/photoCard.ts'
 import { EmotionStateStore } from '../user/EmotionState.ts'
 import { VisitorSession } from '../user/VisitorSession.ts'
@@ -78,6 +79,7 @@ export class App {
   private sharedRoom: SharedRoomSession | undefined
   private readonly photoButton: HTMLButtonElement
   private readonly photoPreview: PhotoPreview
+  private readonly photoRetakeBar: PhotoRetakeBar
 
   constructor(rootElement: HTMLElement) {
     const shell = createExhibitionShell(rootElement)
@@ -107,7 +109,9 @@ export class App {
     this.photoPreview = new PhotoPreview(shell.photoPreviewHost, (isVisible) => {
       this.scene?.setInteractionEnabled(!isVisible)
       this.guestbookScene?.setInteractionEnabled(!isVisible)
-    }, () => this.takePhoto(this.lastPhotoArtworkId))
+    }, () => this.photoRetakeBar.show())
+    // 다시 찍기: 미리보기를 닫고 자리 · 시점을 바꿀 기회를 준 뒤, [찍기]를 누르면 같은 방식(작품과 함께/자유)으로 찍는다
+    this.photoRetakeBar = new PhotoRetakeBar(shell.photoPreviewHost.parentElement ?? document.body, () => this.takePhoto(this.lastPhotoArtworkId))
     this.roomIntroReader = new RoomIntroReader(shell.roomIntroReaderHost, (isVisible) => {
       this.scene?.setInteractionEnabled(!isVisible)
       if (isVisible) this.floatingActions.close()
@@ -158,6 +162,7 @@ export class App {
    */
   private takePhoto(artworkId?: string): void {
     if (this.sceneTransitionInProgress) return
+    this.photoRetakeBar.hide()
     const photo = this.guestbookScene ? this.guestbookScene.capturePhoto() : this.scene?.capturePhoto(artworkId)
     if (!photo) return
     this.lastPhotoArtworkId = artworkId
@@ -304,10 +309,7 @@ export class App {
         this.emotionState,
         this.customizationStore.state,
         entries,
-        (entry) => this.guestbookUi.showRead(
-          entry,
-          this.guestbookRepository.isMine(entry.id) ? () => this.deleteGuestbookEntry(entry.id) : undefined,
-        ),
+        (entry) => this.openGuestbookEntry(entry),
         (action) => {
           if (action === 'return-to-gallery') void this.returnToGallery()
           if (action === 'open-gift-shop') this.giftShopCard.open()
@@ -329,6 +331,27 @@ export class App {
       this.guestbookUi.showGuestbookControls()
       this.updatePhotoButton()
     })
+  }
+
+  /**
+   * 방명록 글 읽기. 화살표로 다른 글로 넘길 수 있다 (12-16).
+   * 넘기는 순서 = 최신 글부터 (› 를 누르면 더 예전 글)
+   */
+  private openGuestbookEntry(entry: GuestbookEntry): void {
+    const list = [...this.guestbookEntries].sort((left, right) => right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id))
+    const index = list.findIndex((item) => item.id === entry.id)
+    const prev = index > 0 ? list[index - 1] : undefined
+    const next = index >= 0 && index < list.length - 1 ? list[index + 1] : undefined
+    this.guestbookUi.showRead(
+      entry,
+      this.guestbookRepository.isMine(entry.id) ? () => this.deleteGuestbookEntry(entry.id) : undefined,
+      index < 0 ? undefined : {
+        position: index + 1,
+        total: list.length,
+        onPrev: prev ? () => this.openGuestbookEntry(prev) : undefined,
+        onNext: next ? () => this.openGuestbookEntry(next) : undefined,
+      },
+    )
   }
 
   private async returnToGallery(): Promise<void> {
@@ -475,6 +498,7 @@ export class App {
   private async withTransition(task: () => Promise<void> | void): Promise<void> {
     if (this.sceneTransitionInProgress) return
     this.sceneTransitionInProgress = true
+    this.photoRetakeBar.hide()
     this.transitionHost.hidden = false
     try {
       await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()))

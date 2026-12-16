@@ -210,7 +210,8 @@ button {
   background: rgb(0 0 0 / 58%); backdrop-filter: blur(3px);
 }
 .entry-letter-layer[hidden] { display: none; }
-.heart-letter { position: relative; container-type: inline-size; width: min(56rem, 100%, 100vh); aspect-ratio: 100 / 96; color: #fbf1e4; filter: drop-shadow(0 26px 38px rgb(0 0 0 / 55%)); animation: entry-heart-out .6s cubic-bezier(.2, .8, .25, 1) both; }
+/* 12-16: 초대장 글씨도 전시관 벽 글처럼 Gothic A1 · 좁은 자간 (벽 글: 자간 −1pt, 행간 130% = 글자 크기의 1.56배) */
+.heart-letter { position: relative; container-type: inline-size; width: min(56rem, 100%, 100vh); aspect-ratio: 100 / 96; color: #fbf1e4; font-family: 'Gothic A1', sans-serif; filter: drop-shadow(0 26px 38px rgb(0 0 0 / 55%)); animation: entry-heart-out .6s cubic-bezier(.2, .8, .25, 1) both; }
 @keyframes entry-heart-out { from { transform: translateY(18%) scale(.3) rotate(-10deg); opacity: 0; } to { transform: none; opacity: 1; } }
 .heart-letter__paper { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .heart-letter__close { position: absolute; right: 12%; top: 7%; z-index: 2; border: 0; background: none; color: rgb(251 241 228 / 85%); font-size: max(22px, 3.4cqw); line-height: 1; cursor: pointer; }
@@ -219,13 +220,13 @@ button {
 .heart-letter__photo { position: relative; width: 30cqw; margin: 0; padding: 1cqw 1cqw 3cqw; background: #fff; transform: rotate(-2.5deg); box-shadow: 0 .6cqw 2cqw rgb(0 0 0 / 28%); }
 .heart-letter__photo img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
 .heart-letter__photo::before { content: ''; position: absolute; left: 50%; top: -1.5cqw; width: 9cqw; height: 2.8cqw; transform: translateX(-50%) rotate(4deg); background: rgb(230 220 200 / 70%); }
-.heart-letter__eyebrow { margin: 2.6cqw 0 0; color: rgb(251 241 228 / 72%); font-size: 1.55cqw; font-weight: 700; letter-spacing: .16em; }
-.heart-letter h1 { margin: .8cqw 0 0; font-size: 6cqw; font-weight: 600; letter-spacing: -.06em; line-height: 1; }
-.heart-letter__theme { margin: .9cqw 0 0; font-size: 2.2cqw; font-weight: 600; }
-.heart-letter__date { margin: 1.6cqw 0 0; padding: 1cqw 2cqw; border-top: 1px dashed rgb(251 241 228 / 45%); border-bottom: 1px dashed rgb(251 241 228 / 45%); font-size: 1.95cqw; font-weight: 600; }
-.heart-letter__text { max-width: 50cqw; margin: 1.8cqw 0 0; color: rgb(251 241 228 / 92%); font-size: 1.85cqw; line-height: 1.6; word-break: keep-all; }
+.heart-letter__eyebrow { margin: 2.6cqw 0 0; color: rgb(251 241 228 / 72%); font-size: 1.55cqw; font-weight: 700; letter-spacing: -.04em; }
+.heart-letter h1 { margin: .8cqw 0 0; font-size: 6cqw; font-weight: 800; letter-spacing: -.05em; line-height: 1.2; }
+.heart-letter__theme { margin: .6cqw 0 0; font-size: 2.2cqw; font-weight: 700; letter-spacing: -.05em; }
+.heart-letter__date { margin: 1.6cqw 0 0; padding: 1cqw 2cqw; border-top: 1px dashed rgb(251 241 228 / 45%); border-bottom: 1px dashed rgb(251 241 228 / 45%); font-size: 1.95cqw; font-weight: 600; letter-spacing: -.04em; }
+.heart-letter__text { max-width: 54cqw; margin: 1.8cqw 0 0; color: rgb(251 241 228 / 92%); font-size: 1.85cqw; font-weight: 500; letter-spacing: -.04em; line-height: 1.56; word-break: keep-all; }
 .heart-letter__text--sub { max-width: 40cqw; margin-top: 1cqw; color: rgb(251 241 228 / 72%); font-size: 1.65cqw; }
-.heart-letter__enter { width: 22cqw; margin-top: 2.2cqw; border: 0; border-radius: 999px; padding: 1.5cqw 1rem; background: #fbf1e4; color: #5e1a15; font: inherit; font-size: 2.1cqw; font-weight: 700; cursor: pointer; box-shadow: 0 .5cqw 1.4cqw rgb(0 0 0 / 25%); transition: transform 160ms ease; }
+.heart-letter__enter { width: 22cqw; margin-top: 2.2cqw; border: 0; border-radius: 999px; padding: 1.5cqw 1rem; background: #fbf1e4; color: #5e1a15; font: inherit; font-size: 2.1cqw; font-weight: 700; letter-spacing: -.04em; cursor: pointer; box-shadow: 0 .5cqw 1.4cqw rgb(0 0 0 / 25%); transition: transform 160ms ease; }
 .heart-letter__enter:active { transform: translateY(1px); }
 
 @media (max-width: 680px) {
@@ -1110,6 +1111,55 @@ button {
   background: color-mix(in srgb, var(--brand-deep) 34%, transparent);
 }
 
+/* 12-16: 방명록 글 넘겨 보기 (사진 확대 화면의 화살표와 같은 모양) */
+.guestbook-modal__arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  display: grid;
+  width: 3rem;
+  height: 3rem;
+  place-items: center;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 999px;
+  padding: 0 0 0.2rem;
+  background: rgb(246 246 243 / 95%);
+  color: var(--brand-ink);
+  font-size: 1.9rem;
+  line-height: 1;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 22%);
+  cursor: pointer;
+}
+
+.guestbook-modal__arrow:hover { background: var(--surface); }
+.guestbook-modal__arrow:focus-visible { outline: 3px solid rgb(255 218 134 / 85%); outline-offset: 3px; }
+.guestbook-modal__arrow[hidden] { display: none; }
+.guestbook-modal__arrow--prev { left: calc(1.6rem + var(--safe-left)); }
+.guestbook-modal__arrow--next { right: calc(1.6rem + var(--safe-right)); }
+
+.guestbook-modal__counter {
+  position: absolute;
+  bottom: calc(1.1rem + var(--safe-bottom));
+  left: 50%;
+  z-index: 1;
+  margin: 0;
+  transform: translateX(-50%);
+  color: var(--surface);
+  font-size: 0.95rem;
+  letter-spacing: 0.08em;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 40%);
+}
+
+/* 휴대폰: 화살표는 카드 아래 "3 / 12" 양옆 (카드를 가리지 않게, 아래쪽 방명록 버튼들보다 위), 카드를 옆으로 밀어도 넘어간다 */
+@media (max-width: 640px) {
+  .guestbook-modal:has(.guestbook-modal__counter) { padding-bottom: calc(8.4rem + var(--safe-bottom)); }
+  .guestbook-modal__arrow { top: auto; bottom: calc(4.9rem + var(--safe-bottom)); transform: none; width: 2.75rem; height: 2.75rem; }
+  .guestbook-modal__arrow--prev { left: calc(50% - 6.4rem); }
+  .guestbook-modal__arrow--next { right: calc(50% - 6.4rem); }
+  .guestbook-modal__counter { bottom: calc(5.65rem + var(--safe-bottom)); }
+}
+
 .guestbook-card {
   /* 카드 크기와 줄 노트: --line = 메시지 한 줄 높이(배경 줄 간격과 같다) */
   --tape: #f7df88;
@@ -1662,3 +1712,57 @@ body:has(.floating-actions--open) .jump-button { visibility: hidden; }
     transition: opacity 600ms ease;
   }
 }
+
+/* 12-16: 인증샷 다시 찍기 — 미리보기를 닫고 자리 · 시점을 바꿀 동안 화면 위에 떠 있는 띠 */
+.photo-retake {
+  position: absolute;
+  top: calc(1rem + var(--safe-top));
+  left: 50%;
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  /* left: 50%에서는 남은 폭이 절반뿐이라 글이 잘리므로 내용만큼 넓게 */
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  transform: translateX(-50%);
+  border-radius: 999px;
+  padding: 0.4rem 0.45rem 0.4rem 1rem;
+  background: rgb(24 22 20 / 82%);
+  color: #fbf6ee;
+  font-size: 0.9rem;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 25%);
+  animation: photo-retake-in 220ms ease-out both;
+}
+.photo-retake[hidden] { display: none; }
+.photo-retake__text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.photo-retake__shoot {
+  flex: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 0.45rem 0.9rem;
+  background: #fbf6ee;
+  color: #241f1a;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.photo-retake__cancel {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgb(251 246 238 / 75%);
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.photo-retake__shoot:focus-visible, .photo-retake__cancel:focus-visible { outline: 3px solid rgb(255 218 134 / 85%); outline-offset: 2px; }
+@keyframes photo-retake-in { from { opacity: 0; transform: translate(-50%, -6px); } to { opacity: 1; transform: translate(-50%, 0); } }
+/* 휴대폰: 왼쪽 위 "전시실로 돌아가기" 등 버튼 아래로 */
+@media (max-width: 640px) {
+  .photo-retake { top: calc(4.2rem + var(--safe-top)); font-size: 0.85rem; padding-left: 0.85rem; }
+}
+

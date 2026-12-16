@@ -107,7 +107,7 @@ const ENTRY_HTML = `
         <h1 id="entry-title">비정형 온기</h1>
         <p class="heart-letter__theme">사랑의 반경</p>
         <p class="heart-letter__date">2026.12.18 — 12.27</p>
-        <p class="heart-letter__text">정의하지 않아도 연결될 수 있고, 정해진 형태가 없어도 여전히 사랑을 해 나가는 2026년 비서재 사람들의 이야기.</p>
+        <p class="heart-letter__text">정의하지 않아도 연결될 수 있고, 정해진 형태가 없어도<br>여전히 사랑을 해 나가는 2026년 비서재 사람들의 이야기.</p>
         <p class="heart-letter__text heart-letter__text--sub">전시관 깊은 곳으로 들어갈수록 사랑의 반경이 넓어집니다. 올해 비서재에서 나눈 비정형의 온기를 다시 만나 보세요.</p>
         <button class="heart-letter__enter" type="button">입장하기</button>
       </div>
@@ -144,6 +144,8 @@ export class EntryScreen {
     // 편지 바깥(어두운 배경)을 누르거나 Esc를 누르면 편지를 다시 접는다
     letterLayer.addEventListener('click', (event) => { if (event.target === letterLayer) this.closeLetter() })
     host.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !this.letterLayer.hidden) this.closeLetter() })
+    // 편지는 처음에 숨겨져 있어서 브라우저가 글꼴을 미리 받지 않는다 → 첫 화면이 뜨자마자 받아 둔다
+    this.fontsReady = loadLetterFonts()
   }
 
   show(): void {
@@ -155,7 +157,21 @@ export class EntryScreen {
     this.host.hidden = true
   }
 
+  private readonly fontsReady: Promise<void>
+  private opening = false
+
+  /** 글꼴이 다 오면 편지를 연다 (기본 글꼴로 잠깐 보였다가 바뀌지 않게). 글꼴이 늦으면 최대 1.2초만 기다린다 */
   private openLetter(): void {
+    if (this.opening || !this.letterLayer.hidden) return
+    this.opening = true
+    const timeout = new Promise<void>((resolve) => window.setTimeout(resolve, 1200))
+    void Promise.race([this.fontsReady, timeout]).then(() => {
+      this.opening = false
+      this.showLetter()
+    })
+  }
+
+  private showLetter(): void {
     this.letterLayer.hidden = false
     window.requestAnimationFrame(() => this.enterButton.focus({ preventScroll: true }))
   }
@@ -164,4 +180,13 @@ export class EntryScreen {
     this.letterLayer.hidden = true
     this.note.focus({ preventScroll: true })
   }
+}
+
+/** 초대장에 쓰는 Gothic A1 굵기들 (본문 500 · 날짜 600 · 버튼 700 · 제목 800) */
+function loadLetterFonts(): Promise<void> {
+  if (!document.fonts?.load) return Promise.resolve()
+  const sample = '비정형 온기 사랑의 반경 2026'
+  return Promise.all(['500', '600', '700', '800'].map((weight) => document.fonts.load(`${weight} 16px "Gothic A1"`, sample)))
+    .then(() => undefined)
+    .catch(() => undefined)
 }
