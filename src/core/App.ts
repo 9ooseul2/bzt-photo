@@ -317,6 +317,8 @@ export class App {
       this.sharedRoom = new SharedRoomSession({
         roomKey: 'guestbook',
         bounds: { halfWidth: GUESTBOOK_ROOM_DIMENSIONS.width / 2, halfDepth: GUESTBOOK_ROOM_DIMENSIONS.depth / 2 },
+        // 12-15: 방명록 의자 · 벤치에 앉기 (영상관 소파와 같은 방식)
+        seatIds: this.guestbookScene.remoteVisitors.seatIds,
         host: this.guestbookScene,
         nickname: this.session.nickname,
         look: this.customizationStore.state,

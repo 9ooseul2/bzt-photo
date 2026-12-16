@@ -19,12 +19,14 @@ export interface RemoteVisitorProfile {
   look: FrogCustomization
 }
 
-/** 소파 정보 (영상관). 받은 소파 번호로 찾는다 */
+/** 소파 · 의자 정보 (영상관 · 방명록). 받은 자리 번호로 찾는다 */
 export interface RemoteSeat {
   id: string
   position: NavigationPoint
   approachPoint: NavigationPoint
   seatTop: number
+  /** 앉아서 바라보는 한 점 (방명록 의자처럼 자리마다 다를 때). 없으면 방 전체 seatFacing */
+  facing?: NavigationPoint
 }
 
 class RemoteVisitor {
@@ -190,7 +192,7 @@ export class RemoteVisitors {
     const visitor = this.visitors.get(id)
     const seat = this.seats.find((item) => item.id === seatId)
     if (!visitor || !seat) return
-    const facing = this.seatFacing ?? { x: seat.position.x, z: seat.position.z - 1 }
+    const facing = seat.facing ?? this.seatFacing ?? { x: seat.position.x, z: seat.position.z - 1 }
     visitor.character.sitAt(seat.position, facing, seat.seatTop - KKEBOOK_SEAT_BOTTOM)
     visitor.seatId = seatId
     visitor.seatAt = at

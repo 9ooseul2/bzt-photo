@@ -47,7 +47,7 @@ export interface LocalVisitorSnapshot {
 export interface SharedRoomHost {
   readonly remoteVisitors: RemoteVisitors
   getLocalSnapshot(): LocalVisitorSnapshot
-  /** 같은 소파를 다른 사람이 먼저 골랐을 때: 내가 일어난다 (영상관만) */
+  /** 같은 소파 · 의자를 다른 사람이 먼저 골랐을 때: 내가 일어난다 (영상관 · 방명록) */
   yieldSeat?(): void
 }
 

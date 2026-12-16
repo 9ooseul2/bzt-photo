@@ -620,7 +620,8 @@ export class WallTexts {
     const texture = new CanvasTexture(canvas)
     texture.colorSpace = SRGBColorSpace
     texture.anisotropy = 8
-    const material = new MeshStandardMaterial({ map: texture, transparent: true, roughness: 0.92 })
+    // 글 상자끼리 겹쳐도(투명한 여백끼리) 서로 가려 깨지지 않게 깊이는 기록하지 않는다
+    const material = new MeshStandardMaterial({ map: texture, transparent: true, roughness: 0.92, depthWrite: false })
     // 캔버스가 상자보다 5% 넓으므로 판도 같은 비율로 (왼쪽 끝은 상자 왼쪽에 맞춤)
     const planeW = width * 1.05
     const mesh = new Mesh(new PlaneGeometry(planeW, height), material)
