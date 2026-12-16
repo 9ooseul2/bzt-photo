@@ -17,6 +17,15 @@ interface GuestbookUiCallbacks {
   getAppearance: () => FrogCustomization
 }
 
+/** 방명록 글을 화살표로 넘겨 보기 (12-16). 화살표가 없는 쪽은 처음 · 끝 */
+export interface GuestbookBrowse {
+  /** 1부터 */
+  position: number
+  total: number
+  onPrev?: () => void
+  onNext?: () => void
+}
+
 const MESSAGE_LIMIT = 200
 /** 글쓰기 카드는 고정된 작은 기울기 */
 const WRITE_CARD_TILT = 0.8
@@ -59,7 +68,7 @@ export class GuestbookUi {
    * 글 읽기 카드. onDelete를 넘기면(내가 쓴 글) 삭제 버튼이 보인다.
    * 실수로 지우지 않도록 한 번 누르면 "정말 지울까요?"로 바뀌고, 한 번 더 눌러야 지워진다.
    */
-  showRead(entry: GuestbookEntry, onDelete?: () => Promise<boolean>): void {
+  showRead(entry: GuestbookEntry, onDelete?: () => Promise<boolean>, browse?: GuestbookBrowse): void {
     this.openModal()
     this.elements.modalHost.innerHTML = `
       <div class="guestbook-modal__backdrop"></div>
@@ -74,7 +83,11 @@ export class GuestbookUi {
         <p class="guestbook-card__message"></p>
         <figure class="guestbook-card__photo" role="img"><div class="guestbook-card__frog"></div></figure>
         ${onDelete ? '<button class="guestbook-card__delete" type="button">내 글 삭제</button>' : ''}
-      </article>`
+      </article>
+      ${browse && browse.total > 1 ? `
+      <button class="guestbook-modal__arrow guestbook-modal__arrow--prev" type="button" aria-label="이전 방명록"${browse.onPrev ? '' : ' hidden'}>‹</button>
+      <button class="guestbook-modal__arrow guestbook-modal__arrow--next" type="button" aria-label="다음 방명록"${browse.onNext ? '' : ' hidden'}>›</button>
+      <p class="guestbook-modal__counter" aria-live="polite">${browse.position} / ${browse.total}</p>` : ''}`
     const card = this.query<HTMLElement>('.guestbook-card')
     this.styleCard(card, entry.color, tiltFromId(entry.id, 'card', 2), tiltFromId(entry.id, 'photo', 3))
     this.query<HTMLElement>('.guestbook-card__name').textContent = entry.nickname
@@ -112,7 +125,31 @@ export class GuestbookUi {
       })
     }
     this.bindClose()
+    if (browse) this.bindBrowse(card, browse)
     window.requestAnimationFrame(() => this.elements.modalHost.querySelector<HTMLElement>('.guestbook-card__close')?.focus())
+  }
+
+  /** ‹ › 버튼 · 키보드 ← → · 카드를 옆으로 밀기(휴대폰)로 다른 방명록 글로 넘긴다 */
+  private bindBrowse(card: HTMLElement, browse: GuestbookBrowse): void {
+    this.elements.modalHost.querySelector('.guestbook-modal__arrow--prev')?.addEventListener('click', () => browse.onPrev?.())
+    this.elements.modalHost.querySelector('.guestbook-modal__arrow--next')?.addEventListener('click', () => browse.onNext?.())
+    if (this.escapeHandler) window.removeEventListener('keydown', this.escapeHandler)
+    this.escapeHandler = (event) => {
+      if (event.key === 'Escape') this.close()
+      else if (event.key === 'ArrowLeft' && !isTyping(event)) browse.onPrev?.()
+      else if (event.key === 'ArrowRight' && !isTyping(event)) browse.onNext?.()
+    }
+    window.addEventListener('keydown', this.escapeHandler)
+    let startX = 0
+    let startY = 0
+    card.addEventListener('pointerdown', (event) => { startX = event.clientX; startY = event.clientY })
+    card.addEventListener('pointerup', (event) => {
+      const dx = event.clientX - startX
+      const dy = event.clientY - startY
+      if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return
+      if (dx > 0) browse.onPrev?.()
+      else browse.onNext?.()
+    })
   }
 
   /** 글쓰기 카드. 폴라로이드에는 지금 내 개구리가 보이고, 메모 색을 고르면 테이프 색이 바로 바뀐다. */
@@ -262,4 +299,10 @@ function tiltFromId(id: string, salt: string, max: number): number {
 
 function formatDate(date: Date): string {
   return `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, '0')}.${String(date.getDate()).padStart(2, '0')}`
+}
+
+/** 글을 쓰는 중이면 화살표 키는 글자 사이를 움직이는 데 쓴다 */
+function isTyping(event: KeyboardEvent): boolean {
+  const target = event.target
+  return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
 }
