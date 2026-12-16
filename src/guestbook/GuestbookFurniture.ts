@@ -9,8 +9,10 @@ import {
   Group,
   Material,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   Object3D,
+  PlaneGeometry,
   RepeatWrapping,
   SRGBColorSpace,
   TextureLoader,
@@ -48,6 +50,8 @@ const BENCHES: ReadonlyArray<{ x: number; z: number; face: number }> = [
   { x: 2.6, z: depth / 2 - BENCH_INSET, face: Math.PI },
 ]
 /** 스탠드 두 개: 처음 서는 쪽 왼쪽 구석 + 대각선 맞은편 구석 */
+/** 굿즈샵 문(북쪽 벽 x −6, 높이 2.6m) 위 EXIT 글자 (width · height = 글자가 차지하는 대략의 크기) */
+const EXIT_SIGN = { x: -6, y: 3.0, width: 0.9, height: 0.34 }
 const LAMPS = [
   { x: -width / 2 + 0.8, z: depth / 2 - 0.9 },
   { x: width / 2 - 0.8, z: -depth / 2 + 0.9 },
@@ -98,10 +102,14 @@ export class GuestbookFurniture {
     this.buildTrackLights()
     // 상자 수백 개를 재료별로 몇 덩어리로 합친다 (그리는 횟수가 줄어 들어갈 때 · 다닐 때 가벼워짐)
     this.mergeByMaterial()
+    // 합치지 않는 것: 스스로 빛나는 EXIT 글자
+    this.buildExitSign(EXIT_SIGN.x, -depth / 2 + 0.14)
     this.group.traverse((object) => {
       if (!(object instanceof Mesh)) return
-      object.castShadow = true
-      object.receiveShadow = true
+      // 스스로 빛나는 판(EXIT 글자 · 빛 번짐)은 그림자를 만들지 않음
+      const glowing = object.material instanceof MeshBasicMaterial
+      object.castShadow = !glowing
+      object.receiveShadow = !glowing
       // 가구 자체는 클릭 대상이 아님 (바닥 · 포스트잇 클릭을 가리지 않게). 앉기는 seatTargets로
       object.raycast = () => {}
     })
@@ -322,6 +330,49 @@ export class GuestbookFurniture {
     lampShade.position.set(x, 2.12, z)
     this.group.add(lampShade)
     // 진짜 빛(PointLight)은 휴대폰에서 방 전체를 무겁게 해서 쓰지 않고, 갓이 스스로 빛나 보이게만
+  }
+
+  // ── 굿즈샵 문 위 EXIT 글자 (판 없이 빨간 글자만 벽에 떠 있고, 글자 둘레로 빛이 번짐) ──
+  private buildExitSign(x: number, wallZ: number): void {
+    const { y, width: w, height: h } = EXIT_SIGN
+    // 빛 번짐이 잘리지 않게 글자보다 넉넉한 판에 그린다
+    const planeW = w * 1.7
+    const planeH = h * 2.6
+    const canvas = document.createElement('canvas')
+    canvas.width = 768
+    canvas.height = Math.round(768 * (planeH / planeW))
+    const g = canvas.getContext('2d')
+    if (g) {
+      const fontPx = Math.round(canvas.height * 0.3)
+      g.font = `800 ${fontPx}px "Gothic A1", "Arial Black", sans-serif`
+      g.textAlign = 'center'
+      g.textBaseline = 'middle'
+      const cx = canvas.width / 2
+      const cy = canvas.height * 0.53
+      // 번짐만 그리기: 글자는 화면 밖에 그리고 그림자만 제자리로 옮겨 온다 (글자 자체가 뭉개지지 않게)
+      const away = canvas.width * 2
+      for (const [blur, alpha] of [[40, 0.6], [40, 0.6], [16, 0.85]] as const) {
+        g.shadowColor = `rgba(255, 50, 30, ${alpha})`
+        g.shadowBlur = blur
+        g.shadowOffsetX = away
+        g.fillStyle = '#000'
+        g.fillText('EXIT', cx - away, cy)
+      }
+      // 또렷한 빨간 글자
+      g.shadowOffsetX = 0
+      g.shadowBlur = 4
+      g.shadowColor = 'rgba(255, 120, 100, 0.9)'
+      g.fillStyle = '#ff3b2b'
+      g.fillText('EXIT', cx, cy)
+    }
+    const texture = new CanvasTexture(canvas)
+    texture.colorSpace = SRGBColorSpace
+    const material = new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, toneMapped: false })
+    const geometry = new PlaneGeometry(planeW, planeH)
+    this.disposables.push(texture, material, geometry)
+    const sign = new Mesh(geometry, material)
+    sign.position.set(x, y, wallZ + 0.01)
+    this.group.add(sign)
   }
 
   // ── 천장 트랙 조명 ───────────────────────────────────────
