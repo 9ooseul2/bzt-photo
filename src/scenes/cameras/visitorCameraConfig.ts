@@ -48,6 +48,11 @@ export interface ThirdPersonCameraConfig {
   minimumCollisionDistance: number
   /** Lowest view pitch relative to horizontal. */
   minimumPitch: number
+  /**
+   * (휴대폰 버드뷰) 벽 때문에 카메라가 캐릭터 쪽으로 당겨질수록 보는 각도를 이 값으로 눕힌다.
+   * 가까이 붙은 채 아래를 내려다보면 바닥만 보이기 때문. 없으면(PC) 각도를 바꾸지 않는다.
+   */
+  closeUpPitch?: number
   minimumZoomDistance: number
   occlusionPadding: number
   /** Fixed vertical placement of the camera around the tracked character. */
@@ -108,6 +113,34 @@ export const VISITOR_CAMERA_CONFIG: ThirdPersonCameraConfig = {
   verticalRotationSensitivity: 0.0033,
   wheelZoomSensitivity: 0.01,
   zoomSmoothing: 14,
+}
+
+/**
+ * 휴대폰(손가락으로 쓰는 기기) 시점: 살짝 위에서 내려다보는 버드뷰 (2026-12).
+ * 휴대폰은 손가락으로 밀어 시점을 돌리기가 PC 마우스만큼 정확하지 않아서,
+ * 처음부터 캐릭터 뒤 높은 곳에서 방이 넓게 내려다보이게 두고 위아래로는 거의 움직이지 않게 한다.
+ * - 카메라: 캐릭터에서 6.2m, 36° 위 (천장 6.4m 아래에 들어오는 높이)
+ * - 보는 각도: 30° 아래. 위아래로 밀어도 -42° ~ -18° 사이에서만, 느리게 움직인다
+ * - 벽에 막혀 카메라가 캐릭터 쪽으로 당겨지면 보는 각도도 -8°까지 눕혀 벽의 글 · 사진이 보이게 한다
+ * - 좌우로 밀어 방향 돌리기는 그대로
+ * PC(마우스)는 VISITOR_CAMERA_CONFIG 그대로 쓴다.
+ */
+export const MOBILE_BIRD_VIEW: Partial<ThirdPersonCameraConfig> = {
+  distance: 6.2,
+  minimumZoomDistance: 4.5,
+  maximumZoomDistance: 7,
+  orbitElevation: (36 * Math.PI) / 180,
+  initialPitch: (-30 * Math.PI) / 180,
+  minimumPitch: (-42 * Math.PI) / 180,
+  maximumPitch: (-18 * Math.PI) / 180,
+  verticalRotationSensitivity: 0.0012,
+  closeUpPitch: (-8 * Math.PI) / 180,
+}
+
+/** 휴대폰이면 버드뷰 값을 덮어쓴 설정, PC면 받은 설정 그대로 */
+export function cameraConfigForDevice(config: ThirdPersonCameraConfig): ThirdPersonCameraConfig {
+  const touch = typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches ?? false)
+  return touch ? { ...config, ...MOBILE_BIRD_VIEW } : config
 }
 
 export const CAMERA_INTERACTION_CONFIG: CameraInteractionConfig = {
