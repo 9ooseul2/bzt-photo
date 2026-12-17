@@ -102,6 +102,25 @@ export class ThirdPersonCamera {
     )
   }
 
+  /**
+   * 12-17 키보드 ← →: 시점을 바로 돌린다 (부드럽게 따라가는 지연 없이). 양수 = 왼쪽으로, 음수 = 오른쪽으로.
+   * 직접 돌린 시점처럼 다룬다: 그동안 벽 피하기 자동 회전이 끼어들지 않고, 걸어가면 다시 풀린다.
+   */
+  turnBy(radians: number): void {
+    this.guidedRotationRemaining = 0
+    this.manualRotationHold = this.config.autoSwingDelayAfterManual
+    this.autoSwingRemaining = 0
+    this.manualViewLocked = true
+    this.manualViewAnchor.copy(this.target)
+    this.azimuth += radians
+    this.targetAzimuth += radians
+  }
+
+  /** 카메라가 (돌아간 뒤에) 바라볼 바닥 방향 (길이 1) */
+  get headingForward(): { x: number; z: number } {
+    return { x: -Math.sin(this.targetAzimuth), z: -Math.cos(this.targetAzimuth) }
+  }
+
   zoom(wheelDelta: number): void {
     this.targetDistance = this.clamp(
       this.targetDistance + wheelDelta * this.config.wheelZoomSensitivity,

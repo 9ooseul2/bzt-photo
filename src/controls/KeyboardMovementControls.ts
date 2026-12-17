@@ -1,16 +1,27 @@
+import { MathUtils } from 'three'
 import type { MovementAxes, MovementInput } from './MovementInput.ts'
 
 /** Physical key positions (event.code), so W·A·S·D work the same with a Korean keyboard layout. */
-const KEY_AXES: Readonly<Record<string, MovementAxes>> = {
-  KeyW: { forward: 1, right: 0 },
-  ArrowUp: { forward: 1, right: 0 },
-  KeyS: { forward: -1, right: 0 },
-  ArrowDown: { forward: -1, right: 0 },
-  KeyA: { forward: 0, right: -1 },
-  ArrowLeft: { forward: 0, right: -1 },
-  KeyD: { forward: 0, right: 1 },
-  ArrowRight: { forward: 0, right: 1 },
+const KEY_AXES: Readonly<Record<string, Pick<MovementAxes, 'forward'>>> = {
+  KeyW: { forward: 1 },
+  ArrowUp: { forward: 1 },
+  KeyS: { forward: -1 },
+  ArrowDown: { forward: -1 },
 }
+
+/**
+ * 12-17: ← → (A · D)는 옆으로 걷지 않고 캐릭터와 카메라가 함께 제자리에서 돈다 (−1 왼쪽, +1 오른쪽).
+ * ↑와 같이 누르면 걸으면서 휘어 간다. 휴대폰 조이스틱은 그대로 화면 기준으로 걷는다.
+ */
+const TURN_KEYS: Readonly<Record<string, number>> = {
+  KeyA: -1,
+  ArrowLeft: -1,
+  KeyD: 1,
+  ArrowRight: 1,
+}
+
+/** ← → 로 도는 빠르기 (라디안/초, 약 120°/초) */
+export const KEYBOARD_TURN_SPEED = MathUtils.degToRad(120)
 
 /** 누르고 있는 동안 달리는 키. 왼쪽·오른쪽 Shift 모두 된다. */
 const RUN_KEYS: ReadonlySet<string> = new Set(['ShiftLeft', 'ShiftRight'])
@@ -32,6 +43,8 @@ export class KeyboardMovementControls {
   private readonly pressed = new Set<string>()
   private readonly runKeysHeld = new Set<string>()
   private readonly onJump: (() => void) | undefined
+  /** 지금 누르고 있는 ← → (−1 ~ 1) */
+  private turn = 0
 
   constructor(input: MovementInput, isEnabled: () => boolean, onJump?: () => void) {
     this.input = input
@@ -63,7 +76,7 @@ export class KeyboardMovementControls {
       if (this.pressed.size > 0) this.sync()
       return
     }
-    if (!(event.code in KEY_AXES)) return
+    if (!(event.code in KEY_AXES) && !(event.code in TURN_KEYS)) return
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
     if (isTypingTarget(event.target) || !this.isEnabled()) return
 
@@ -111,17 +124,23 @@ export class KeyboardMovementControls {
     if (document.visibilityState === 'hidden') this.releaseAll()
   }
 
+  /** ← → 를 누르고 있으면 −1(왼쪽) ~ 1(오른쪽). 장면이 매 프레임 읽어 캐릭터와 카메라를 돌린다. */
+  get turnAxis(): number {
+    return this.isEnabled() ? this.turn : 0
+  }
+
   private sync(): void {
     let forward = 0
-    let right = 0
+    let turn = 0
     for (const code of this.pressed) {
-      forward += KEY_AXES[code].forward
-      right += KEY_AXES[code].right
+      forward += KEY_AXES[code]?.forward ?? 0
+      turn += TURN_KEYS[code] ?? 0
     }
     // Opposite keys cancel out; each axis stays within -1..1 even if W and ArrowUp are both held.
+    this.turn = clampUnit(turn)
     this.input.set(SOURCE_ID, {
       forward: clampUnit(forward),
-      right: clampUnit(right),
+      right: 0,
       run: this.runKeysHeld.size > 0,
     })
   }
