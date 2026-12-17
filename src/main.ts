@@ -1,5 +1,6 @@
 import './style.css'
 import { App } from './core/App.ts'
+import { showInAppGate } from './inAppGate.ts'
 
 const appElement = document.querySelector<HTMLDivElement>('#app')
 
@@ -7,10 +8,12 @@ if (!appElement) {
   throw new Error('Application root element (#app) was not found.')
 }
 
-keepViewportAtTop()
-
-const app = new App(appElement)
-app.start()
+// 카카오톡·인스타그램 앱 안에서 열었으면 "브라우저에서 열어 주세요" 화면만 보여 주고 전시는 시작하지 않는다
+if (!showInAppGate(appElement)) {
+  keepViewportAtTop()
+  const app = new App(appElement)
+  app.start()
+}
 
 /**
  * iOS Safari(특히 iOS 26)는 키보드를 닫거나 화면을 쓸어 올린 뒤 페이지가 위로 밀린 채 남는 일이 있다.
