@@ -1,6 +1,6 @@
 import { MathUtils, PerspectiveCamera, Raycaster, Vector3, type Object3D } from 'three'
 import type { CameraBounds } from '../exhibition/types.ts'
-import { VISITOR_CAMERA_CONFIG, type ThirdPersonCameraConfig } from './visitorCameraConfig.ts'
+import { VISITOR_CAMERA_CONFIG, cameraConfigForDevice, type ThirdPersonCameraConfig } from './visitorCameraConfig.ts'
 
 const WORLD_UP = new Vector3(0, 1, 0)
 
@@ -49,7 +49,9 @@ export class ThirdPersonCamera {
   /** 마지막으로 화각을 맞춘 화면 비율 (비율이 바뀔 때만 다시 계산) */
   private fittedAspect = 0
 
-  constructor(config: ThirdPersonCameraConfig = VISITOR_CAMERA_CONFIG) {
+  constructor(baseConfig: ThirdPersonCameraConfig = VISITOR_CAMERA_CONFIG) {
+    // 휴대폰은 살짝 위에서 내려다보는 버드뷰 (visitorCameraConfig.ts의 MOBILE_BIRD_VIEW)
+    const config = cameraConfigForDevice(baseConfig)
     this.config = config
     this.azimuth = config.initialAzimuth
     this.pitch = config.initialPitch
@@ -176,10 +178,14 @@ export class ThirdPersonCamera {
     }
 
     this.camera.position.copy(this.target).addScaledVector(this.cameraRayDirection, this.appliedDistance)
+    // 휴대폰 버드뷰: 벽에 막혀 카메라가 당겨진 만큼 보는 각도를 closeUpPitch 쪽으로 눕힌다 (PC는 그대로)
+    const { closeUpPitch } = this.config
+    const reach = closeUpPitch === undefined ? 1 : this.clamp(this.appliedDistance / Math.max(desiredDistance, 0.01), 0, 1)
+    const lookPitch = closeUpPitch === undefined ? this.pitch : closeUpPitch + (this.pitch - closeUpPitch) * reach
     this.lookDirection.set(
-      Math.sin(this.azimuth + Math.PI) * Math.cos(this.pitch),
-      Math.sin(this.pitch),
-      Math.cos(this.azimuth + Math.PI) * Math.cos(this.pitch),
+      Math.sin(this.azimuth + Math.PI) * Math.cos(lookPitch),
+      Math.sin(lookPitch),
+      Math.cos(this.azimuth + Math.PI) * Math.cos(lookPitch),
     )
     this.lookTarget.copy(this.camera.position).add(this.lookDirection)
     this.camera.lookAt(this.lookTarget)
