@@ -16,6 +16,8 @@ export class RoomSwitcher {
   private currentRoomId: string | undefined
   private readonly host: HTMLElement
   private readonly menu: HTMLElement
+  /** [이동] 옆 '지금 여기' 표시 */
+  private readonly here: HTMLElement
   private readonly occupancyProvider: OccupancyProvider
   private readonly onSelect: (roomId: string) => void
   private readonly onGuestbook: () => void
@@ -28,16 +30,24 @@ export class RoomSwitcher {
     occupancyProvider: OccupancyProvider,
     callbacks: RoomSwitcherCallbacks,
   ) {
+    injectHereStyle()
     this.host = host
     this.rooms = rooms
     this.occupancyProvider = occupancyProvider
     this.onSelect = callbacks.onSelect
     this.onGuestbook = callbacks.onGuestbook
+    // [이동 ▾] 옆에 지금 있는 전시관 이름 (메뉴를 열지 않아도 내 위치를 알 수 있게)
     this.host.innerHTML = `
-      <button class="room-switcher__toggle" type="button" aria-haspopup="menu" aria-expanded="false">
-        <span>이동</span>
-        <svg class="room-switcher__chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
-      </button>
+      <div class="room-switcher__bar">
+        <button class="room-switcher__toggle" type="button" aria-haspopup="menu" aria-expanded="false">
+          <span>이동</span>
+          <svg class="room-switcher__chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+        </button>
+        <p class="room-switcher__here" aria-live="polite" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6.1-6.5-11A6.5 6.5 0 0 1 18.5 10c0 4.9-6.5 11-6.5 11z" /><circle cx="12" cy="10" r="2.3" /></svg>
+          <span class="room-switcher__here-text"></span>
+        </p>
+      </div>
       <div class="room-switcher__menu" role="menu" aria-label="이동할 곳" hidden></div>
     `
     const button = host.querySelector<HTMLButtonElement>('.room-switcher__toggle')
@@ -45,6 +55,7 @@ export class RoomSwitcher {
     if (!button || !menu) throw new Error('Room switcher could not be created.')
     this.button = button
     this.menu = menu
+    this.here = host.querySelector<HTMLElement>('.room-switcher__here')!
     this.button.addEventListener('click', this.toggle)
     this.button.addEventListener('keydown', this.handleButtonKeydown)
     this.menu.addEventListener('keydown', this.handleMenuKeydown)
@@ -81,6 +92,10 @@ export class RoomSwitcher {
   }
 
   private readonly render = (): void => {
+    const currentRoom = this.rooms.find((room) => room.id === this.currentRoomId)
+    this.here.hidden = !currentRoom
+    this.here.querySelector('.room-switcher__here-text')!.textContent = currentRoom?.displayName ?? ''
+    this.here.setAttribute('aria-label', currentRoom ? `지금 위치: ${currentRoom.displayName}` : '')
     const activeElement = document.activeElement
     const roomItems = this.rooms.map((room) => {
       const isCurrent = room.id === this.currentRoomId
@@ -194,4 +209,47 @@ export class RoomSwitcher {
     event.stopPropagation()
     if (event.type === 'wheel') event.preventDefault()
   }
+}
+
+let hereStyleInjected = false
+
+/** [이동] 옆 '지금 여기' 표시 스타일 (이 파일 하나만 바꾸면 되도록 style.css 대신 여기에 둔다) */
+function injectHereStyle(): void {
+  if (hereStyleInjected) return
+  hereStyleInjected = true
+  const style = document.createElement('style')
+  style.textContent = `
+    /* [이동 ▾] 버튼과 그 옆 '지금 여기' 표시를 한 줄로 */
+    .room-switcher__bar { display: flex; align-items: center; gap: 0.45rem; }
+    /* 지금 있는 전시관 이름: 누르는 버튼과 헷갈리지 않게 밝은 바탕의 알약 모양 */
+    .room-switcher__here {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      margin: 0;
+      padding: 0.42rem 0.72rem 0.42rem 0.55rem;
+      border-radius: 999px;
+      background: rgb(255 255 255 / 88%);
+      box-shadow: 0 4px 14px rgb(0 0 0 / 12%);
+      color: var(--brand-ink);
+      font-size: 0.8rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .room-switcher__here[hidden] { display: none; }
+    .room-switcher__here svg {
+      flex: none;
+      width: 0.95rem;
+      height: 0.95rem;
+      fill: none;
+      stroke: var(--brand-deep);
+      stroke-width: 2;
+      stroke-linejoin: round;
+    }
+    /* 좁은 휴대폰: 오른쪽 미니맵과 겹치지 않게 조금 작게 */
+    @media (max-width: 400px) {
+      .room-switcher__here { padding: 0.38rem 0.6rem 0.38rem 0.45rem; font-size: 0.74rem; }
+    }
+  `
+  document.head.append(style)
 }
