@@ -1428,14 +1428,18 @@ button {
   display: none;
   width: 3.25rem;
   height: 3.25rem;
+  /* 화살표 아이콘 위, JUMP 글자 아래 */
+  grid-auto-flow: row;
+  place-content: center;
   place-items: center;
-  border: 1.5px solid rgb(255 255 255 / 70%);
+  gap: 0.05rem;
+  border: 1.5px solid rgb(255 255 255 / 80%);
   border-radius: 50%;
   padding: 0;
-  background: color-mix(in srgb, var(--brand-deep) 22%, transparent);
-  box-shadow: 0 4px 14px rgb(0 0 0 / 14%);
+  background: color-mix(in srgb, var(--brand-deep) 55%, transparent);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 18%);
   color: var(--surface);
-  opacity: 0.72;
+  opacity: 0.9;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -1444,13 +1448,19 @@ button {
   transition: opacity 120ms ease, transform 90ms ease, background-color 90ms ease;
 }
 .jump-button svg {
-  width: 1.45rem;
-  height: 1.45rem;
+  width: 1.15rem;
+  height: 1.15rem;
   fill: none;
   stroke: currentColor;
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 2.2;
+}
+.jump-button__label {
+  font-size: 0.56rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.08em;
 }
 .jump-button--pressed {
   opacity: 1;
