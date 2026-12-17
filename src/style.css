@@ -231,7 +231,8 @@ img {
 }
 @keyframes entry-click-bob { 0%, 100% { transform: translateY(0) rotate(-8deg); } 50% { transform: translateY(-5px) rotate(-4deg); } }
 
-.entry-hint { position: absolute; z-index: 1; left: 0; right: 0; bottom: calc(6vh + var(--safe-bottom)); margin: 0; color: rgb(255 255 255 / 72%); font-size: .85rem; letter-spacing: .02em; text-align: center; animation: entry-fade-in .6s ease 1.6s both; }
+/* 12-18: 「편지를 눌러 열어 보세요」 대신 방문 통계(Google 애널리틱스) 안내를 첫 화면 맨 아래 작은 글씨로 */
+.entry-privacy { position: absolute; z-index: 1; left: 50%; width: min(46rem, calc(100% - 2rem)); transform: translateX(-50%); bottom: calc(1.4vh + var(--safe-bottom)); margin: 0; color: rgb(255 255 255 / 56%); font-size: .68rem; line-height: 1.5; letter-spacing: .01em; text-align: center; word-break: keep-all; animation: entry-fade-in .6s ease 1.6s both; }
 @keyframes entry-fade-in { from { opacity: 0; } to { opacity: 1; } }
 
 /* 하트 편지지: 봉투 속 하트를 크게 꺼낸 모습. 안의 글자 크기는 하트 너비(cqw)에 맞춰 함께 커지고 작아진다 */
@@ -272,7 +273,7 @@ img {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .entry-note, .entry-note__click, .entry-hint, .heart-letter { animation: none; }
+  .entry-note, .entry-note__click, .entry-privacy, .heart-letter { animation: none; }
 }
 
 .guide-dialog__confirm,

@@ -1,6 +1,7 @@
 import './style.css'
 import { App } from './core/App.ts'
 import { showInAppGate } from './inAppGate.ts'
+import { initAnalytics } from './analytics.ts'
 
 const appElement = document.querySelector<HTMLDivElement>('#app')
 
@@ -12,6 +13,8 @@ if (!appElement) {
 if (!showInAppGate(appElement)) {
   keepViewportAtTop()
   blockBrowserTouchGestures()
+  // 방문 통계 (공개 주소에서만, 사용 안내는 첫 화면 맨 아래)
+  initAnalytics()
   const app = new App(appElement)
   app.start()
 }
