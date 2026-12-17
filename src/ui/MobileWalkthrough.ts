@@ -25,7 +25,7 @@ const STEPS: readonly WalkthroughStep[] = [
   },
   {
     title: '조이스틱으로 걷기',
-    body: '엄지로 밀면 걸어요. 끝까지 밀면 달리고, 오른쪽 ↑ 버튼은 점프예요.',
+    body: '엄지로 밀면 걸어요. 끝까지 밀면 달리고, 오른쪽 JUMP 버튼을 누르면 점프해요.',
     target: '.virtual-joystick',
   },
   {
