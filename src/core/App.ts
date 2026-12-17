@@ -314,6 +314,8 @@ export class App {
           if (action === 'return-to-gallery') void this.returnToGallery()
           if (action === 'open-gift-shop') this.giftShopCard.open()
         },
+        // 12-17: 테이블 위 인스타그램 오브제 → 굿즈샵과 같은 안내 카드
+        (link) => this.giftShopCard.open({ title: 'INSTAGRAM', message: `@${link.handle} 인스타그램으로 이동합니다.`, url: link.url }),
       )
       this.guestbookScene.start()
       this.sharedRoom = new SharedRoomSession({

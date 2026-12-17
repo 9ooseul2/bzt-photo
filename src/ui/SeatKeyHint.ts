@@ -6,12 +6,13 @@ export class SeatKeyHint {
   private readonly element: HTMLDivElement
   private readonly label: HTMLSpanElement
 
-  constructor(container: HTMLElement) {
+  /** keyLabel: 안내에 보이는 키 이름 (기본 Space, 방명록 인스타그램 구슬은 Enter) */
+  constructor(container: HTMLElement, keyLabel = 'Space') {
     this.element = document.createElement('div')
     this.element.className = 'seat-key-hint'
     this.element.hidden = true
     const key = document.createElement('kbd')
-    key.textContent = 'Space'
+    key.textContent = keyLabel
     this.label = document.createElement('span')
     this.element.append(key, this.label)
     container.append(this.element)

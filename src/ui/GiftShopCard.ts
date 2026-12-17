@@ -1,10 +1,25 @@
 import { GIFT_SHOP_URL } from '../config/externalLinks.ts'
 
-/** Lightweight interstitial for the external shop, kept independent from the guestbook UI. */
+/** 밖으로 나가는 링크 안내 카드 (내용을 바꿔 연다) */
+export interface ExternalLinkTarget {
+  title: string
+  message: string
+  url: string
+}
+
+const GIFT_SHOP_TARGET: ExternalLinkTarget = { title: 'GIFT SHOP', message: 'GIFT SHOP으로 이동합니다.', url: GIFT_SHOP_URL }
+
+/**
+ * Lightweight interstitial for the external shop, kept independent from the guestbook UI.
+ * 12-17: 방명록 테이블 위 인스타그램 오브제도 같은 카드를 쓴다 (open에 내용을 넘김, 없으면 굿즈샵).
+ */
 export class GiftShopCard {
   private readonly closeButton: HTMLButtonElement
   private readonly host: HTMLElement
   private readonly openButton: HTMLButtonElement
+  private readonly title: HTMLElement
+  private readonly message: HTMLElement
+  private target: ExternalLinkTarget = GIFT_SHOP_TARGET
   private readonly onVisibilityChange: (isVisible: boolean) => void
   private previouslyFocused: HTMLElement | undefined
 
@@ -24,11 +39,11 @@ export class GiftShopCard {
     const closeButton = host.querySelector<HTMLButtonElement>('.gift-shop-card__close')
     const openButton = host.querySelector<HTMLButtonElement>('.gift-shop-card__open')
     const message = host.querySelector<HTMLElement>('.gift-shop-card__message')
-    if (!closeButton || !openButton || !message) throw new Error('Gift shop card could not be created.')
+    const title = host.querySelector<HTMLElement>('#gift-shop-card-title')
+    if (!closeButton || !openButton || !message || !title) throw new Error('Gift shop card could not be created.')
 
-    const isAvailable = GIFT_SHOP_URL.trim().length > 0
-    message.textContent = isAvailable ? 'GIFT SHOP으로 이동합니다.' : '준비 중입니다'
-    openButton.disabled = !isAvailable
+    this.title = title
+    this.message = message
     this.closeButton = closeButton
     this.openButton = openButton
     this.closeButton.addEventListener('click', this.close)
@@ -36,8 +51,13 @@ export class GiftShopCard {
     this.host.addEventListener('click', this.handleBackgroundClick)
   }
 
-  open = (): void => {
+  open = (target: ExternalLinkTarget = GIFT_SHOP_TARGET): void => {
     if (!this.host.hidden) return
+    this.target = target
+    const isAvailable = target.url.trim().length > 0
+    this.title.textContent = target.title
+    this.message.textContent = isAvailable ? target.message : '준비 중입니다'
+    this.openButton.disabled = !isAvailable
     this.previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
     this.host.hidden = false
     this.host.setAttribute('aria-hidden', 'false')
@@ -57,8 +77,8 @@ export class GiftShopCard {
   }
 
   private readonly openGiftShop = (): void => {
-    if (!GIFT_SHOP_URL.trim()) return
-    window.open(GIFT_SHOP_URL, '_blank', 'noopener,noreferrer')
+    if (!this.target.url.trim()) return
+    window.open(this.target.url, '_blank', 'noopener,noreferrer')
     this.close()
   }
 
