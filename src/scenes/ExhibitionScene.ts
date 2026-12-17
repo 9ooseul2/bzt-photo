@@ -58,6 +58,10 @@ import type { LocalVisitorSnapshot, SharedRoomHost } from '../realtime/SharedRoo
 
 /** 소파 앞 서는 자리에서 이 거리(m) 안에 있으면 키보드 안내(Space 앉기)를 띄운다 */
 const SEAT_KEY_HINT_DISTANCE = 1.0
+/** 방에 들어오면 문 앞에서 방 안쪽으로 이만큼(m)까지 들어선 자리에서 시작 (stepIntoRoom) */
+const ENTRY_STEP_DISTANCE = 2.4
+/** 들어설 길에 벽 · 가구가 있는지 이 간격(m)으로 확인 */
+const ENTRY_STEP_INTERVAL = 0.2
 
 interface PointerInteraction {
   button: number
@@ -278,6 +282,7 @@ export class ExhibitionScene implements SharedRoomHost {
       ...this.portals.getMapPositions().map((portal) => ({ ...portal, kind: 'portal' as const })),
     ], occupancyProvider)
     const initialAzimuth = typeof options.startAt === 'object' ? this.startAtPortal(options.startAt.portalId) : undefined
+    this.stepIntoRoom(initialAzimuth ?? VISITOR_CAMERA_CONFIG.initialAzimuth)
     this.thirdPersonCamera = new ThirdPersonCamera(
       initialAzimuth === undefined ? VISITOR_CAMERA_CONFIG : { ...VISITOR_CAMERA_CONFIG, initialAzimuth },
     )
@@ -482,6 +487,26 @@ export class ExhibitionScene implements SharedRoomHost {
 
   applyCustomization(customization: FrogCustomization): void {
     this.frogVisual.applyCustomization(customization)
+  }
+
+  /**
+   * 방에 들어오면 문 · 벽 바로 앞이 아니라 방 안쪽으로 몇 걸음(최대 ENTRY_STEP_DISTANCE) 들어선 자리에서 시작한다.
+   * 등 뒤에 카메라가 설 공간이 생겨, 처음 화면이 캐릭터 뒤에서 방 안을 바라보는 모습이 된다
+   * (벽에 눌린 카메라가 저절로 돌아가는 일도 줄어든다). 가는 길에 벽 · 가구가 있으면 그 앞까지만.
+   * azimuth: 처음 카메라 방향. 카메라 반대쪽(= 화면 안쪽)으로 걸어 들어간다.
+   */
+  private stepIntoRoom(azimuth: number): void {
+    const directionX = -Math.sin(azimuth)
+    const directionZ = -Math.cos(azimuth)
+    const start = this.character.root.position
+    let reachable = 0
+    for (let distance = ENTRY_STEP_INTERVAL; distance <= ENTRY_STEP_DISTANCE + 1e-6; distance += ENTRY_STEP_INTERVAL) {
+      if (!this.pathfinder.canStandAt({ x: start.x + directionX * distance, z: start.z + directionZ * distance })) break
+      reachable = distance
+    }
+    if (reachable > 0) start.set(start.x + directionX * reachable, start.y, start.z + directionZ * reachable)
+    // 캐릭터도 방 안쪽을 보게 (카메라는 그 뒤에)
+    this.character.root.rotation.y = Math.atan2(directionX, directionZ)
   }
 
   /** Returns the camera azimuth after placing the visitor just inside a returning portal. */

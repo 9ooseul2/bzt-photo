@@ -11,6 +11,8 @@ const WORLD_UP = new Vector3(0, 1, 0)
  *   벽 모서리를 스치거나 비스듬한 벽에 붙을 때도 렌즈가 벽 안으로 들어가지 않게 한다.
  * - 자동 회전: 벽 때문에 카메라가 캐릭터에 너무 붙으면, 가장 가까운 트인 방향으로
  *   카메라가 천천히 돌아간다. 마우스로 직접 돌리면 잠시 동안은 끼어들지 않는다.
+ * - 방에 막 들어온 순간에는 자동 회전을 하지 않는다. 방문자가 아무것도 안 했는데
+ *   화면이 저절로 도는 것처럼 보이기 때문. 캐릭터가 걷기 시작하면(0.6m) 평소대로 돌아온다.
  */
 export class ThirdPersonCamera {
   readonly camera: PerspectiveCamera
@@ -48,6 +50,8 @@ export class ThirdPersonCamera {
   private lastAutoSwingSign = 0
   /** 마지막으로 화각을 맞춘 화면 비율 (비율이 바뀔 때만 다시 계산) */
   private fittedAspect = 0
+  /** 방에 들어온 첫 화면: 처음 시점을 그대로 붙잡아 둔다 (update 첫 호출 때 한 번) */
+  private holdEntryView = true
 
   constructor(baseConfig: ThirdPersonCameraConfig = VISITOR_CAMERA_CONFIG) {
     // 휴대폰은 살짝 위에서 내려다보는 버드뷰 (visitorCameraConfig.ts의 MOBILE_BIRD_VIEW)
@@ -139,6 +143,13 @@ export class ThirdPersonCamera {
 
     this.target.copy(focusTarget)
     this.target.y += this.config.focusHeightOffset
+
+    // 방에 들어온 첫 화면은 직접 돌린 시점처럼 붙잡아 둔다: 걷기 전까지 저절로 돌지 않음
+    if (this.holdEntryView) {
+      this.holdEntryView = false
+      this.manualViewLocked = true
+      this.manualViewAnchor.copy(this.target)
+    }
 
     // 직접 돌린 시점은 캐릭터가 0.6m 이상 걸어가면 풀린다 (그때부터 다시 벽을 피해 자동으로 돎)
     if (this.manualViewLocked && this.target.distanceTo(this.manualViewAnchor) > 0.6) this.manualViewLocked = false
