@@ -30,6 +30,7 @@ export class RoomSwitcher {
     occupancyProvider: OccupancyProvider,
     callbacks: RoomSwitcherCallbacks,
   ) {
+    injectHereStyle()
     this.host = host
     this.rooms = rooms
     this.occupancyProvider = occupancyProvider
@@ -208,4 +209,47 @@ export class RoomSwitcher {
     event.stopPropagation()
     if (event.type === 'wheel') event.preventDefault()
   }
+}
+
+let hereStyleInjected = false
+
+/** [이동] 옆 '지금 여기' 표시 스타일 (이 파일 하나만 바꾸면 되도록 style.css 대신 여기에 둔다) */
+function injectHereStyle(): void {
+  if (hereStyleInjected) return
+  hereStyleInjected = true
+  const style = document.createElement('style')
+  style.textContent = `
+    /* [이동 ▾] 버튼과 그 옆 '지금 여기' 표시를 한 줄로 */
+    .room-switcher__bar { display: flex; align-items: center; gap: 0.45rem; }
+    /* 지금 있는 전시관 이름: 누르는 버튼과 헷갈리지 않게 밝은 바탕의 알약 모양 */
+    .room-switcher__here {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      margin: 0;
+      padding: 0.42rem 0.72rem 0.42rem 0.55rem;
+      border-radius: 999px;
+      background: rgb(255 255 255 / 88%);
+      box-shadow: 0 4px 14px rgb(0 0 0 / 12%);
+      color: var(--brand-ink);
+      font-size: 0.8rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .room-switcher__here[hidden] { display: none; }
+    .room-switcher__here svg {
+      flex: none;
+      width: 0.95rem;
+      height: 0.95rem;
+      fill: none;
+      stroke: var(--brand-deep);
+      stroke-width: 2;
+      stroke-linejoin: round;
+    }
+    /* 좁은 휴대폰: 오른쪽 미니맵과 겹치지 않게 조금 작게 */
+    @media (max-width: 400px) {
+      .room-switcher__here { padding: 0.38rem 0.6rem 0.38rem 0.45rem; font-size: 0.74rem; }
+    }
+  `
+  document.head.append(style)
 }
