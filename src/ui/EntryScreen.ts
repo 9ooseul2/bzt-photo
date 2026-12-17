@@ -87,7 +87,7 @@ const ENTRY_HTML = `
         </svg>
       </button>
     </div>
-    <p class="entry-hint">편지를 눌러 열어 보세요</p>
+    <p class="entry-privacy">이 사이트는 방문 통계를 위해 Google 애널리틱스를 사용해요. 쿠키로 방문 횟수, 머문 시간, 기기, 대략적인 지역 같은 정보가 익명으로 모이며, 닉네임과 방명록 내용은 모으지 않아요. 브라우저 설정에서 쿠키를 거부할 수 있어요.</p>
   </div>
 
   <div class="entry-letter-layer" hidden>
