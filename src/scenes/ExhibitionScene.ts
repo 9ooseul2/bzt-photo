@@ -17,7 +17,7 @@ import {
 import { VisitorCharacter } from '../characters/VisitorCharacter.ts'
 import { CloseCameraFade } from '../characters/CloseCameraFade.ts'
 import { JumpButton } from '../controls/JumpButton.ts'
-import { KeyboardMovementControls } from '../controls/KeyboardMovementControls.ts'
+import { KEYBOARD_TURN_SPEED, KeyboardMovementControls } from '../controls/KeyboardMovementControls.ts'
 import { MovementInput } from '../controls/MovementInput.ts'
 import { VirtualJoystick } from '../controls/VirtualJoystick.ts'
 import { createFrogVisitorModel, FROG_VISITOR_CONFIG, KKEBOOK_SEAT_BOTTOM, type FrogVisitorVisual } from '../characters/models/FrogVisitorModel.ts'
@@ -128,6 +128,8 @@ export class ExhibitionScene implements SharedRoomHost {
   private readonly destinationMarker: DestinationMarker
   private readonly directMovementCameraDirection = new Vector3()
   private readonly keyboardControls: KeyboardMovementControls
+  /** 지난 프레임에 ← → 로 돌고 있었는지 */
+  private wasKeyboardTurning = false
   private readonly joystick: VirtualJoystick
   private readonly jumpButton: JumpButton
   private readonly movementInput = new MovementInput()
@@ -1114,6 +1116,7 @@ export class ExhibitionScene implements SharedRoomHost {
   private readonly render = (): void => {
     const deltaSeconds = Math.min(this.clock.getDelta(), 0.05)
     const now = Date.now()
+    this.applyKeyboardTurn(deltaSeconds)
     this.applyDirectMovementInput()
     const wasMoving = this.character.isMoving
     this.character.update(deltaSeconds)
@@ -1149,6 +1152,31 @@ export class ExhibitionScene implements SharedRoomHost {
   }
 
   /** Turns keyboard and joystick input into a world direction relative to where the camera looks. */
+  /**
+   * 키보드 ← → (12-17): 캐릭터와 카메라가 함께 제자리에서 돈다. ↑와 같이 누르면 걸으면서 휘어 간다.
+   * 앉아 있을 때는 카메라만 돌아 둘러본다.
+   */
+  private applyKeyboardTurn(deltaSeconds: number): void {
+    const turn = this.keyboardControls.turnAxis
+    const isTurning = turn !== 0
+    if (isTurning) {
+      this.hasUsedKeyboard = true
+      this.thirdPersonCamera.turnBy(-turn * KEYBOARD_TURN_SPEED * deltaSeconds)
+      if (!this.seatedAt) {
+        if (!this.wasKeyboardTurning) {
+          // 돌기 시작하면 클릭으로 시작한 걸어가기 · 앉으러 가기는 멈춘다 (방향키로 걷기와 같음)
+          this.cancelInteractions()
+          this.destinationMarker.hide()
+          this.character.clearPath()
+        }
+        const position = this.character.root.position
+        const heading = this.thirdPersonCamera.headingForward
+        this.character.faceToward({ x: position.x + heading.x, z: position.z + heading.z })
+      }
+    }
+    this.wasKeyboardTurning = isTurning
+  }
+
   private applyDirectMovementInput(): void {
     const { forward, right } = this.interactionEnabled ? this.movementInput.axes : { forward: 0, right: 0 }
     const isActive = forward !== 0 || right !== 0
