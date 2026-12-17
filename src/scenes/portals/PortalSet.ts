@@ -49,6 +49,23 @@ export class PortalSet {
     return this.portals.get(id)?.approachPoint?.clone()
   }
 
+  /**
+   * 12-18 키보드 안내용: 캐릭터(바닥 x · z)에서 maxDistance 안에 있는 가장 가까운 문.
+   * 거리는 문 앞에 서는 자리(approachPoint, 없으면 문 가운데)에서 잰다.
+   */
+  findNearest(x: number, z: number, maxDistance: number): PortalInstance | undefined {
+    let found: PortalInstance | undefined
+    let best = maxDistance
+    for (const portal of this.portals.values()) {
+      const point = portal.approachPoint ?? portal.facingPoint
+      const distance = Math.hypot(x - point.x, z - point.z)
+      if (distance > best) continue
+      best = distance
+      found = portal
+    }
+    return found
+  }
+
   getFacingPoint(id: string): Vector3 | undefined {
     return this.portals.get(id)?.facingPoint.clone()
   }
