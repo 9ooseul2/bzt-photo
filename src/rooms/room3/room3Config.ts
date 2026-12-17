@@ -44,8 +44,8 @@ export const ROOM_3_CONFIG: ExhibitionRoomConfig = {
 
 export const ROOM_3_PORTALS: readonly PortalConfig[] = [
   // 남쪽 벽 서쪽 통로 x = -6(2관에서), 북쪽 벽 동쪽 통로 x = 6(4관으로)
-  { id: 'to-room-2', wallId: WALL_SOUTH.id, offsetX: -6, label: '2관 · 한 사람', action: 'go-to-room', targetRoomId: 'room-2' },
-  { id: 'to-room-4', wallId: WALL_NORTH.id, offsetX: 6, label: '4관 · 세계', action: 'go-to-room', targetRoomId: 'room-4' },
+  { id: 'to-room-2', wallId: WALL_SOUTH.id, offsetX: -6, label: '2관 · 한 사람', action: 'go-to-room', targetRoomId: 'room-2', sign: 'BACK' },
+  { id: 'to-room-4', wallId: WALL_NORTH.id, offsetX: 6, label: '4관 · 세계', action: 'go-to-room', targetRoomId: 'room-4', sign: 'NEXT' },
 ]
 
 /** 바닥 '>' 안내 표시: 길이 꺾여서 헷갈리는 곳에만 (toward = 가리키는 쪽) */

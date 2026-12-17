@@ -79,6 +79,7 @@ export const ROOM_1_PORTALS: readonly PortalConfig[] = [
     action: 'go-to-room',
     targetRoomId: 'room-2',
     placement: { x: 6.2, z: CAVE_FRONT_Z, facing: { x: 0, z: -1 } },
+    sign: 'NEXT',
   },
 
 ]

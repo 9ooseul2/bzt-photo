@@ -86,6 +86,8 @@ export function createPortalVisual(config: PortalConfig): PortalVisual {
   inside.renderOrder = 2
 
   group.add(portalSurface, inside)
+  // 12-17: 문 위에 빛나는 글자 — 다음 관 'NEXT', 이전 관 'BACK' (방명록 굿즈샵 문 위 EXIT와 같은 모양)
+  if (config.sign) group.add(createGlowSign(config.sign))
   // Retained through materials, but naming the texture keeps resource ownership clear to future GLB work.
   group.userData.portalTextures = [portalTexture, insideTexture]
   return { group, portalMaterial }
@@ -142,4 +144,61 @@ function createInsideName(label: string): { mesh: Mesh<PlaneGeometry, MeshBasicM
   const width = PORTAL_WIDTH * 0.8
   const material = new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false })
   return { mesh: new Mesh(new PlaneGeometry(width, width * (canvas.height / canvas.width)), material), texture }
+}
+
+/** 문 위 빛나는 글자 크기 · 높이 (방명록 EXIT 글자와 같은 크기 폭 0.9m. 12-17: 모든 문 같게 문 바로 위 2.8m) */
+const GLOW_SIGN = { width: 0.9, height: 0.34, centerY: PORTAL_HEIGHT + 0.2 }
+
+/**
+ * 판 없이 빨간 글자 + 글자 둘레 붉은 번짐 (방명록 GuestbookFurniture의 EXIT 글자와 같은 그리기).
+ * 번짐이 잘리지 않게 글자보다 넉넉한 판에 그리고, 누를 수 없게(문 클릭과 겹치지 않게) 한다.
+ */
+function createGlowSign(text: string): Mesh<PlaneGeometry, MeshBasicMaterial> {
+  const planeW = GLOW_SIGN.width * 1.7
+  const planeH = GLOW_SIGN.height * 2.6
+  const canvas = document.createElement('canvas')
+  canvas.width = 768
+  canvas.height = Math.round(768 * (planeH / planeW))
+  const draw = (): void => {
+    const g = canvas.getContext('2d')
+    if (!g) return
+    g.clearRect(0, 0, canvas.width, canvas.height)
+    const fontPx = Math.round(canvas.height * 0.3)
+    g.font = `800 ${fontPx}px "Gothic A1", "Arial Black", sans-serif`
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    const cx = canvas.width / 2
+    const cy = canvas.height * 0.53
+    // 번짐만 그리기: 글자는 화면 밖에 그리고 그림자만 제자리로 옮겨 온다 (글자 자체가 뭉개지지 않게)
+    const away = canvas.width * 2
+    for (const [blur, alpha] of [[40, 0.6], [40, 0.6], [16, 0.85]] as const) {
+      g.shadowColor = `rgba(255, 50, 30, ${alpha})`
+      g.shadowBlur = blur
+      g.shadowOffsetX = away
+      g.fillStyle = '#000'
+      g.fillText(text, cx - away, cy)
+    }
+    // 또렷한 빨간 글자
+    g.shadowOffsetX = 0
+    g.shadowBlur = 4
+    g.shadowColor = 'rgba(255, 120, 100, 0.9)'
+    g.fillStyle = '#ff3b2b'
+    g.fillText(text, cx, cy)
+  }
+  draw()
+  const texture = new CanvasTexture(canvas)
+  texture.colorSpace = SRGBColorSpace
+  const material = new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, toneMapped: false })
+  const sign = new Mesh(new PlaneGeometry(planeW, planeH), material)
+  sign.name = `glow-sign:${text}`
+  sign.position.set(0, GLOW_SIGN.centerY, 0.01)
+  sign.raycast = () => {}
+  // 글꼴(Gothic A1 800)을 받은 뒤 한 번 더 그린다 (처음엔 기본 글꼴로 보일 수 있음)
+  if (typeof document !== 'undefined' && document.fonts) {
+    void document.fonts.load(`800 100px "Gothic A1"`, text).then(() => {
+      draw()
+      texture.needsUpdate = true
+    })
+  }
+  return sign
 }

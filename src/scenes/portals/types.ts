@@ -15,4 +15,6 @@ export interface PortalConfig {
    * 있으면 wallId · offsetX 대신 이것으로 놓는다.
    */
   placement?: { x: number; z: number; facing: { x: number; z: number } }
+  /** 문 위에 빛나는 글자 (예: 'NEXT'). 방명록 굿즈샵 문 위 EXIT 글자와 같은 모양 */
+  sign?: string
 }

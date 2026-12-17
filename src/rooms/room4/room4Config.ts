@@ -2,6 +2,7 @@ import type { ExhibitionRoomConfig, WallConfig } from '../../scenes/exhibition/t
 import type { PortalConfig } from '../../scenes/portals/types.ts'
 import { GALLERY_WALL_HEIGHT, GALLERY_WALL_THICKNESS } from '../shared/partStyles.ts'
 import type { FloorMarkSpot } from '../../scenes/exhibition/floorMarks.ts'
+import type { BenchConfig } from '../../scenes/exhibition/benches/RoomBenches.ts'
 
 /**
  * 4관 · 세계 (26 × 22m, 사진 70장) — 파트2, 가장 넓은 방
@@ -20,15 +21,17 @@ export const WALL_SOUTH: WallConfig = { id: 'room4-wall-south', position: { x: 0
 export const WALL_WEST: WallConfig = { id: 'room4-wall-west', position: { x: -width / 2, z: 0 }, length: depth, rotationY: Math.PI / 2, artworkSides: ['front'] }
 export const WALL_EAST: WallConfig = { id: 'room4-wall-east', position: { x: width / 2, z: 0 }, length: depth, rotationY: Math.PI / 2, artworkSides: ['back'] }
 /**
- * 복도 벽(가로): 동쪽 벽에 붙어 서쪽으로 (x 13 → -8.14), z = 6.
+ * 복도 벽(가로): 동쪽 벽에 붙어 서쪽으로 (x 13 → -5.77), z = 6.
  * 남쪽 면(front) = 남쪽 복도, 북쪽 면(back) = 광장
+ * 12-17: 서쪽 통로(「밀어걷기」 글)를 넓히려고 21.14 → 18.77m로 줄임
  */
-export const CORRIDOR_WALL_SOUTH: WallConfig = { id: 'room4-corridor-wall-south', position: { x: 2.43, z: 6 }, length: 21.14, rotationY: 0, artworkSides: ['front', 'back'] }
+export const CORRIDOR_WALL_SOUTH: WallConfig = { id: 'room4-corridor-wall-south', position: { x: 3.615, z: 6 }, length: 18.77, rotationY: 0, artworkSides: ['front', 'back'] }
 /**
- * 복도 벽(세로): x = -8, z 6 → -5. 북쪽 끝 6m가 광장으로 열리는 길.
+ * 복도 벽(세로): x = -5.63, z 6 → -5. 북쪽 끝 6m가 광장으로 열리는 길.
  * 서쪽 면(back) = 서쪽 복도, 동쪽 면(front) = 광장
+ * 12-17: x -8 → -5.63으로 옮겨 서쪽 통로 5m → 7.37m (3관 통로 6m보다 넓게, 휴대폰에서도 글을 읽기 쉽게)
  */
-export const CORRIDOR_WALL_WEST: WallConfig = { id: 'room4-corridor-wall-west', position: { x: -8, z: 0.5 }, length: 11, rotationY: Math.PI / 2, artworkSides: ['front', 'back'] }
+export const CORRIDOR_WALL_WEST: WallConfig = { id: 'room4-corridor-wall-west', position: { x: -5.63, z: 0.5 }, length: 11, rotationY: Math.PI / 2, artworkSides: ['front', 'back'] }
 
 export const ROOM_4_CONFIG: ExhibitionRoomConfig = {
   id: 'room-4',
@@ -53,8 +56,8 @@ export const ROOM_4_CONFIG: ExhibitionRoomConfig = {
 
 export const ROOM_4_PORTALS: readonly PortalConfig[] = [
   // 남쪽 벽 동쪽 x = 10 (3관에서). 광장 동쪽 벽, 콜라주 옆 z = 3.2: 방명록 (세로 벽은 offsetX가 +일수록 북쪽)
-  { id: 'to-room-3', wallId: WALL_SOUTH.id, offsetX: 10, label: '3관 · 곁의 사람들', action: 'go-to-room', targetRoomId: 'room-3' },
-  { id: 'to-guestbook', wallId: WALL_EAST.id, offsetX: -3.2, label: '방명록 남기기', action: 'enter-guestbook' },
+  { id: 'to-room-3', wallId: WALL_SOUTH.id, offsetX: 10, label: '3관 · 곁의 사람들', action: 'go-to-room', targetRoomId: 'room-3', sign: 'BACK' },
+  { id: 'to-guestbook', wallId: WALL_EAST.id, offsetX: -3.2, label: '방명록 남기기', action: 'enter-guestbook', sign: 'NEXT' },
 ]
 
 /** 바닥 '>' 안내 표시: 길이 꺾여서 헷갈리는 곳에만 (toward = 가리키는 쪽) */
@@ -65,4 +68,16 @@ export const ROOM_4_FLOOR_MARKS: readonly FloorMarkSpot[] = [
   { x: -9.2, z: 8.5, toward: { x: -10.8, z: 5 } },
   // 서쪽 복도 끝: 광장으로
   { x: -10.5, z: -6.5, toward: { x: -6, z: -8.4 } },
+]
+
+/**
+ * 광장 가운데 벤치 2개 (12-17): 긴 글을 앉아서 천천히 읽도록.
+ * 하나는 4-가벽1 북쪽면(「샤넬의 일기」, 남쪽)을, 하나는 4-북벽(「비서재와 함께해 주신 분들께」)을 바라본다.
+ * 앉으면 캐릭터와 카메라가 그 벽 쪽을 본다. 전시실은 혼자 보는 곳이라 벤치마다 한 자리(가운데)만.
+ */
+export const ROOM_4_BENCHES: readonly BenchConfig[] = [
+  // 광장 가운데에 등을 맞대고 두 개. 남쪽 벤치는 「샤넬의 일기」(4-가벽1 북쪽면)를 본다
+  { id: 'room4-bench-south', x: 4.0, z: -0.9, lookAt: { x: 4.0, z: 6 } },
+  // 북쪽 벤치는 「함께해 주신 분들께」 편지(4-북벽)를 본다
+  { id: 'room4-bench-north', x: 4.6, z: -4.3, lookAt: { x: 4.6, z: -11 } },
 ]

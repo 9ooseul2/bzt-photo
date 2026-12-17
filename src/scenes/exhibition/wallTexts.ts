@@ -26,7 +26,8 @@ export interface WallTextConfig {
   paint?: string
   /**
    * 칠한 색이 오른쪽으로 갈수록 벽에 스며들게 (그라디언트). start(m)까지는 진한 색, end(m)에서 벽 색과 같아짐.
-   * 둘 다 벽 왼쪽 끝부터 m. end가 to보다 크면 칠하는 면만 end까지 늘어나고 글 너비는 그대로
+   * 둘 다 벽 왼쪽 끝부터 m. end가 to보다 크면 칠하는 면만 end까지 늘어나고 글 너비는 그대로.
+   * start가 end보다 크면 방향이 반대 (오른쪽 start에서 진하고 왼쪽 end에서 벽 색)
    */
   paintFade?: { start: number; end: number; linear?: boolean }
   /** 칠을 벽 전체 높이가 아니라 이 높이 사이에만 (m, 바닥 기준). 글 상자 밑 가는 선처럼 쓴다 */
@@ -351,7 +352,9 @@ export class WallTexts {
           const img = cg.createImageData(c.width, 1)
           for (let i = 0; i < c.width; i++) {
             const m = from + ((i + 0.5) / c.width) * paintWidth
-            const t = Math.max(0, Math.min(1, (m - fade.start) / Math.max(0.01, fade.end - fade.start)))
+            // start > end 이면 반대로 (오른쪽이 진하고 왼쪽으로 갈수록 옅어짐)
+            const span = fade.end - fade.start
+            const t = Math.max(0, Math.min(1, (m - fade.start) / (Math.abs(span) < 0.01 ? 0.01 : span)))
             const a = fade.linear ? 1 - t : 1 - t * t * (3 - 2 * t)
             const v = Math.round(255 * a)
             img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v

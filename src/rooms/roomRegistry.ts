@@ -4,8 +4,8 @@ import { ROOM_2_CONFIG, ROOM_2_FLOOR_MARKS, ROOM_2_PORTALS } from './room2/room2
 import { ROOM_2_ARTWORKS, ROOM_2_WALL_TEXTS } from './room2/room2Content.ts'
 import { ROOM_3_CONFIG, ROOM_3_FLOOR_MARKS, ROOM_3_PORTALS } from './room3/room3Config.ts'
 import { ROOM_3_ARTWORKS, ROOM_3_WALL_TEXTS } from './room3/room3Content.ts'
-import { ROOM_4_CONFIG, ROOM_4_FLOOR_MARKS, ROOM_4_PORTALS } from './room4/room4Config.ts'
-import { ROOM_4_ARTWORKS } from './room4/room4Content.ts'
+import { ROOM_4_BENCHES, ROOM_4_CONFIG, ROOM_4_FLOOR_MARKS, ROOM_4_PORTALS } from './room4/room4Config.ts'
+import { ROOM_4_ARTWORKS, ROOM_4_WALL_TEXTS } from './room4/room4Content.ts'
 import { PART_1_APPEARANCE, PART_1_LIGHTING, PART_2_APPEARANCE, PART_2_LIGHTING } from './shared/partStyles.ts'
 import type { ExhibitionRoomDefinition } from './types.ts'
 import { VIDEO_ROOM_APPEARANCE, VIDEO_ROOM_CINEMA, VIDEO_ROOM_CONFIG, VIDEO_ROOM_LIGHTING, VIDEO_ROOM_PORTALS } from './videoRoom/videoRoomConfig.ts'
@@ -64,6 +64,8 @@ const ROOM_4: ExhibitionRoomDefinition = {
   floorMarks: ROOM_4_FLOOR_MARKS,
   artworks: ROOM_4_ARTWORKS,
   intros: [],
+  wallTexts: ROOM_4_WALL_TEXTS,
+  benches: ROOM_4_BENCHES,
   appearance: PART_2_APPEARANCE,
   lighting: PART_2_LIGHTING,
 }

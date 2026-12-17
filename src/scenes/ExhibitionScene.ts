@@ -43,6 +43,7 @@ import type { RoomIntroConfig } from './exhibition/roomIntro/types.ts'
 import { getRoomPropNavigationObstacles, RoomProps } from './exhibition/props/RoomProps.ts'
 import { TrackLighting } from './exhibition/lighting/TrackLighting.ts'
 import { CinemaHall, getCinemaNavigationObstacles, type CinemaSeat } from './exhibition/cinema/CinemaHall.ts'
+import { getBenchNavigationObstacles, RoomBenches } from './exhibition/benches/RoomBenches.ts'
 import { CaveCorner, getCaveNavigationObstacles } from './exhibition/cave/CaveCorner.ts'
 import { FloorMarks } from './exhibition/floorMarks.ts'
 import { WallTexts } from './exhibition/wallTexts.ts'
@@ -155,6 +156,8 @@ export class ExhibitionScene implements SharedRoomHost {
   private readonly trackLighting: TrackLighting | undefined
   /** 영상관일 때만 있음 */
   private readonly cinema: CinemaHall | undefined
+  /** 전시실 벤치 (4관 광장): 앉아서 벽 글을 읽는 자리 */
+  private readonly benches: RoomBenches | undefined
   private readonly cave: CaveCorner | undefined
   private readonly floorMarks: FloorMarks
   private readonly wallTexts: WallTexts
@@ -221,6 +224,7 @@ export class ExhibitionScene implements SharedRoomHost {
         ...getRoomPropNavigationObstacles(roomProps),
         ...(roomDefinition.cinema ? getCinemaNavigationObstacles(roomDefinition.cinema) : []),
         ...(roomDefinition.cave ? getCaveNavigationObstacles(roomDefinition.cave) : []),
+        ...(roomDefinition.benches ? getBenchNavigationObstacles(roomDefinition.benches) : []),
       ],
     )
     // 마술쇼 동굴: 방(room.group) 안에 넣어서, 동굴 벽 뒤의 바닥·사진은 클릭되지 않게 한다
@@ -235,6 +239,7 @@ export class ExhibitionScene implements SharedRoomHost {
     this.wallTexts = new WallTexts(roomDefinition.wallTexts ?? [], this.room.config, roomDefinition.id.replace(/^room-/, ''))
     this.scene.add(this.wallTexts.group)
     this.cinema = roomDefinition.cinema ? new CinemaHall(roomDefinition.cinema) : undefined
+    this.benches = roomDefinition.benches && roomDefinition.benches.length > 0 ? new RoomBenches(roomDefinition.benches) : undefined
     this.frogVisual = createFrogVisitorModel(customization)
     this.character = new VisitorCharacter(
       this.frogVisual,
@@ -309,6 +314,7 @@ export class ExhibitionScene implements SharedRoomHost {
     this.scene.add(this.roomProps.group)
     if (this.trackLighting) this.scene.add(this.trackLighting.group)
     if (this.cinema) this.scene.add(this.cinema.group)
+    if (this.benches) this.scene.add(this.benches.group)
     this.scene.add(this.character.root)
     this.scene.add(this.remoteVisitors.group)
     this.scene.add(this.destinationMarker.mesh)
@@ -324,6 +330,8 @@ export class ExhibitionScene implements SharedRoomHost {
     this.jumpButton = new JumpButton(this.container, () => this.character.jump())
     if (roomDefinition.cinema) {
       this.roomNotice = new RoomNotice(this.container, roomDefinition.cinema.entryNotice)
+      this.seatKeyHint = new SeatKeyHint(this.container)
+    } else if (this.benches) {
       this.seatKeyHint = new SeatKeyHint(this.container)
     }
     this.resize()
@@ -367,6 +375,7 @@ export class ExhibitionScene implements SharedRoomHost {
     this.remoteVisitors.dispose()
     this.seatTakenNotice?.dispose()
     this.cinema?.dispose()
+    this.benches?.dispose()
     this.cave?.dispose()
     this.floorMarks.dispose()
     this.wallTexts.dispose()
@@ -789,7 +798,7 @@ export class ExhibitionScene implements SharedRoomHost {
 
   private updatePendingSeat(): void {
     const pending = this.pendingSeat
-    if (!pending || this.character.isMoving || !this.cinema) return
+    if (!pending || this.character.isMoving || (!this.cinema && !this.benches)) return
     this.pendingSeat = undefined
     this.destinationMarker.hide()
     const { seat } = pending
@@ -798,12 +807,20 @@ export class ExhibitionScene implements SharedRoomHost {
       this.showSeatTakenNotice()
       return
     }
-    const screen = this.cinema.screenCenter
-    this.character.sitAt(seat.position, { x: screen.x, z: screen.z }, seat.seatTop - KKEBOOK_SEAT_BOTTOM)
+    // 벤치는 자리마다 정한 곳(벽 글)을, 영상관 소파는 스크린 가운데를 바라본다
+    const benchSeat = this.benches?.seats.find((candidate) => candidate.id === seat.id)
+    const look = benchSeat ? benchSeat.lookAt : this.cinema ? { x: this.cinema.screenCenter.x, z: this.cinema.screenCenter.z } : undefined
+    if (!look) return
+    this.character.sitAt(seat.position, look, seat.seatTop - KKEBOOK_SEAT_BOTTOM)
     this.seatedAt = seat
     this.seatedSince = Date.now()
+    if (benchSeat) {
+      this.thirdPersonCamera.guideToward(this.character.getCameraTarget(), new Vector3(look.x, 2.6, look.z), 1.1)
+      return
+    }
+    if (!this.cinema) return
     // 카메라가 스크린 정면을 보게 하고, 영상을 0초부터 재생한다
-    this.thirdPersonCamera.guideToward(this.character.getCameraTarget(), screen, 1.1)
+    this.thirdPersonCamera.guideToward(this.character.getCameraTarget(), this.cinema.screenCenter, 1.1)
     this.cinema.startScreening()
   }
 
@@ -821,7 +838,7 @@ export class ExhibitionScene implements SharedRoomHost {
    */
   private updateSeatKeyHint(): void {
     const hint = this.seatKeyHint
-    if (!hint || !this.cinema) return
+    if (!hint || (!this.cinema && !this.benches)) return
     this.seatKeyTarget = undefined
     if (!this.hasUsedKeyboard || !this.interactionEnabled || this.pendingSeat) {
       hint.hide()
@@ -834,7 +851,7 @@ export class ExhibitionScene implements SharedRoomHost {
     const position = this.character.root.position
     let nearest: CinemaSeat | undefined
     let nearestDistance = SEAT_KEY_HINT_DISTANCE
-    for (const seat of this.cinema.seats) {
+    for (const seat of [...(this.cinema?.seats ?? []), ...(this.benches?.seats ?? [])]) {
       if (this.remoteVisitors.isSeatTaken(seat.id)) continue
       const distance = Math.hypot(position.x - seat.approachPoint.x, position.z - seat.approachPoint.z)
       if (distance <= nearestDistance) {
@@ -1048,6 +1065,11 @@ export class ExhibitionScene implements SharedRoomHost {
     if (this.cinema) {
       const seatHit = this.raycaster.intersectObject(this.cinema.group, true).find((hit) => this.cinema?.getSeatFromObject(hit.object))
       const seat = seatHit && isInFrontOfRoom(seatHit.distance) ? this.cinema.getSeatFromObject(seatHit.object) : undefined
+      if (seat && seatHit) targets.push({ distance: seatHit.distance, target: { seat } })
+    }
+    if (this.benches) {
+      const seatHit = this.raycaster.intersectObject(this.benches.group, true).find((hit) => this.benches?.getSeatFromObject(hit.object))
+      const seat = seatHit && isInFrontOfRoom(seatHit.distance) ? this.benches.getSeatFromObject(seatHit.object) : undefined
       if (seat && seatHit) targets.push({ distance: seatHit.distance, target: { seat } })
     }
     targets.sort((left, right) => left.distance - right.distance)

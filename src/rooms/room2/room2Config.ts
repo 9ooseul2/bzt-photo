@@ -44,8 +44,8 @@ export const ROOM_2_CONFIG: ExhibitionRoomConfig = {
 
 export const ROOM_2_PORTALS: readonly PortalConfig[] = [
   // 서쪽 벽 북쪽 (z ≈ -5.5), 동쪽 벽 남쪽 (z ≈ 5.6). 세로 벽은 offsetX가 +일수록 북쪽
-  { id: 'to-room-1', wallId: WALL_WEST.id, offsetX: 5.5, label: '1관 · 나', action: 'go-to-room', targetRoomId: 'room-1' },
-  { id: 'to-room-3', wallId: WALL_EAST.id, offsetX: -5.6, label: '3관 · 곁의 사람들', action: 'go-to-room', targetRoomId: 'room-3' },
+  { id: 'to-room-1', wallId: WALL_WEST.id, offsetX: 5.5, label: '1관 · 나', action: 'go-to-room', targetRoomId: 'room-1', sign: 'BACK' },
+  { id: 'to-room-3', wallId: WALL_EAST.id, offsetX: -5.6, label: '3관 · 곁의 사람들', action: 'go-to-room', targetRoomId: 'room-3', sign: 'NEXT' },
 ]
 
 /** 바닥 '>' 안내 표시: 길이 꺾여서 헷갈리는 곳에만 (toward = 가리키는 쪽) */
