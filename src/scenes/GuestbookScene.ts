@@ -25,6 +25,8 @@ import { GridPathfinder } from '../characters/pathfinding/GridPathfinder.ts'
 import { VisitorOverheadDisplay } from '../characters/VisitorOverheadDisplay.ts'
 import { GuestbookPostits } from '../guestbook/GuestbookPostits.ts'
 import { GuestbookFurniture, getGuestbookFurnitureObstacles, type GuestbookSeat } from '../guestbook/GuestbookFurniture.ts'
+import { GuestbookLinkObjects } from '../guestbook/GuestbookLinkObjects.ts'
+import type { InstagramLink } from '../config/externalLinks.ts'
 import { GUESTBOOK_WALL_TEXTS } from '../guestbook/guestbookWallTexts.ts'
 import { WallTexts } from './exhibition/wallTexts.ts'
 import { RoomNotice } from '../ui/RoomNotice.ts'
@@ -47,6 +49,8 @@ import type { PortalAction } from './portals/types.ts'
 const SEAT_KEY_HINT_DISTANCE = 1.0
 /** 이만큼 가까우면 걸어가지 않고 바로 앉는다 */
 const SEAT_ALREADY_NEAR = 0.35
+/** 키보드로 다닐 때 "Enter 인스타그램"을 띄우는 거리 (구슬 바로 아래 바닥에서, 테이블 옆에 서면 닿음) */
+const LINK_KEY_HINT_DISTANCE = 2.3
 
 interface PointerInteraction {
   button: number
@@ -87,6 +91,12 @@ export class GuestbookScene implements SharedRoomHost {
   private readonly postits: GuestbookPostits
   /** 비서재처럼 꾸민 가구 (테이블 · 책장 · 조명 …) */
   private readonly furniture = new GuestbookFurniture()
+  /** 테이블 위에 떠 있는 인스타그램 오브제 (12-17) */
+  private readonly linkObjects = new GuestbookLinkObjects()
+  private readonly onLinkSelected: (link: InstagramLink) => void
+  /** 키보드: 구슬 가까이 서면 구슬 아래 "Enter 인스타그램" */
+  private readonly linkKeyHint: SeatKeyHint
+  private linkKeyTarget: InstagramLink | undefined
   /** 북쪽 벽 가운데 마무리 시 */
   private readonly wallTexts: WallTexts
   /** 걸어가는 중인 의자 · 벤치 자리 */
@@ -117,11 +127,13 @@ export class GuestbookScene implements SharedRoomHost {
     entries: readonly GuestbookEntry[],
     onEntrySelected: (entry: GuestbookEntry) => void,
     onPortalEnter: (action: PortalAction) => void,
+    onLinkSelected: (link: InstagramLink) => void,
   ) {
     this.container = container
     this.emotionState = emotionState
     this.onEntrySelected = onEntrySelected
     this.onPortalEnter = onPortalEnter
+    this.onLinkSelected = onLinkSelected
     this.renderer = new WebGLRenderer({ antialias: true })
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     this.renderer.outputColorSpace = SRGBColorSpace
@@ -156,12 +168,14 @@ export class GuestbookScene implements SharedRoomHost {
       this.pathfinder,
       (portal) => this.onPortalEnter(portal.config.action),
     )
-    this.scene.add(this.room.group, this.furniture.group, this.wallTexts.group, this.character.root, this.destinationMarker.mesh, this.postits.group, this.portals.group, this.remoteVisitors.group)
+    this.scene.add(this.room.group, this.furniture.group, this.wallTexts.group, this.character.root, this.destinationMarker.mesh, this.postits.group, this.portals.group, this.remoteVisitors.group, this.linkObjects.group)
     this.createLighting()
     this.thirdPersonCamera.update(this.character.getCameraTarget(), this.room.getCameraOccluders(), this.room.getCameraBounds())
     this.registerPointerControls()
     this.keyboardControls = new KeyboardMovementControls(this.movementInput, () => this.interactionEnabled, this.onSpaceKey)
     this.seatKeyHint = new SeatKeyHint(this.container)
+    this.linkKeyHint = new SeatKeyHint(this.container, 'Enter')
+    window.addEventListener('keydown', this.onLinkKey)
     this.joystick = new VirtualJoystick(this.container, this.movementInput)
     this.jumpButton = new JumpButton(this.container, () => this.character.jump())
     this.resize()
@@ -233,8 +247,11 @@ export class GuestbookScene implements SharedRoomHost {
     this.frogVisual.dispose()
     this.remoteVisitors.dispose()
     this.furniture.dispose()
+    this.linkObjects.dispose()
     this.wallTexts.dispose()
     this.seatKeyHint.dispose()
+    this.linkKeyHint.dispose()
+    window.removeEventListener('keydown', this.onLinkKey)
     this.seatTakenNotice?.dispose()
     this.destinationMarker.dispose()
     this.postits.dispose()
@@ -353,6 +370,12 @@ export class GuestbookScene implements SharedRoomHost {
       this.onEntrySelected(entry)
       return
     }
+    const link = this.getLinkAtRay()
+    if (link) {
+      this.portalApproach.cancel()
+      this.onLinkSelected(link)
+      return
+    }
     const seat = this.getSeatAtRay()
     if (seat) {
       if (this.seatedAt?.id !== seat.id && this.pendingSeat?.id !== seat.id) this.startSeating(seat)
@@ -382,9 +405,20 @@ export class GuestbookScene implements SharedRoomHost {
     const hit = this.raycaster.intersectObject(this.postits.group, true)[0]
     const entry = hit ? this.postits.getEntryFromObject(hit.object) : undefined
     this.postits.setHovered(entry)
-    const portal = entry ? undefined : this.getPortalAtRay()
-    const seat = entry || portal ? undefined : this.getSeatAtRay()
-    this.canvas.style.cursor = entry || portal || seat ? 'pointer' : 'default'
+    const link = entry ? undefined : this.getLinkAtRay()
+    this.linkObjects.setHovered(link)
+    const portal = entry || link ? undefined : this.getPortalAtRay()
+    const seat = entry || link || portal ? undefined : this.getSeatAtRay()
+    this.canvas.style.cursor = entry || link || portal || seat ? 'pointer' : 'default'
+  }
+
+  /** 누른 곳이 테이블 위 인스타그램 오브제면 (벽이 앞에 있으면 아님) */
+  private getLinkAtRay(): InstagramLink | undefined {
+    const hit = this.raycaster.intersectObjects(this.linkObjects.targets, false)[0]
+    if (!hit) return undefined
+    const roomHit = this.raycaster.intersectObject(this.room.group, true)[0]
+    if (roomHit && roomHit.distance < hit.distance) return undefined
+    return this.linkObjects.getLinkFromObject(hit.object)
   }
 
   /** 누른 곳이 의자 · 벤치면 (가까운 벽 · 포스트잇이 앞에 있으면 아님) */
@@ -468,6 +502,43 @@ export class GuestbookScene implements SharedRoomHost {
       return
     }
     this.character.jump()
+  }
+
+  /** Enter: 가까운 인스타그램 구슬의 안내 카드를 연다 (버튼 · 글 입력에 있는 Enter는 건드리지 않음) */
+  private readonly onLinkKey = (event: KeyboardEvent): void => {
+    if (event.code !== 'Enter' && event.code !== 'NumpadEnter') return
+    if (event.repeat || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    const target = event.target
+    if (target instanceof HTMLElement && target !== document.body && target !== this.canvas) return
+    const link = this.linkKeyTarget
+    if (!link || !this.interactionEnabled) return
+    event.preventDefault()
+    this.portalApproach.cancel()
+    this.onLinkSelected(link)
+  }
+
+  /** 키보드로 다니는 관람객에게만: 테이블 옆에 서면 가까운 구슬 아래 "Enter 인스타그램" (12-17) */
+  private updateLinkKeyHint(): void {
+    const hint = this.linkKeyHint
+    this.linkKeyTarget = undefined
+    if (!this.hasUsedKeyboard || !this.interactionEnabled || this.seatedAt) {
+      hint.hide()
+      return
+    }
+    const position = this.character.root.position
+    const nearest = this.linkObjects.findNearest(position.x, position.z, LINK_KEY_HINT_DISTANCE)
+    if (!nearest) {
+      hint.hide()
+      return
+    }
+    const projected = nearest.hintPoint.project(this.thirdPersonCamera.camera)
+    if (projected.z > 1) {
+      hint.hide()
+      return
+    }
+    const { clientWidth, clientHeight } = this.container
+    this.linkKeyTarget = nearest.link
+    hint.showAt(((projected.x + 1) / 2) * clientWidth, ((1 - projected.y) / 2) * clientHeight, '인스타그램')
   }
 
   /** 키보드로 다니는 관람객에게만: 의자 · 벤치 가까이 서면 "Space 앉기", 앉아 있으면 "Space 일어나기" */
@@ -572,9 +643,11 @@ export class GuestbookScene implements SharedRoomHost {
     if (wasMoving && !this.character.isMoving) this.destinationMarker.hide()
     this.updatePendingSeat()
     this.updateSeatKeyHint()
+    this.updateLinkKeyHint()
     this.destinationMarker.update(deltaSeconds)
     this.remoteVisitors.update(deltaSeconds, now, this.character.root.position)
     this.postits.update(now)
+    this.linkObjects.update(now / 1_000, deltaSeconds)
     this.portalApproach.update(deltaSeconds)
     this.portals.update(now / 1_000)
     this.overheadDisplay.updateEmotion(this.emotionState.state, now)
