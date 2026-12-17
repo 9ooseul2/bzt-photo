@@ -80,6 +80,9 @@ html {
 
 * {
   box-sizing: border-box;
+  /* 빠르게 두 번 누르면 화면이 확대되던 것(더블탭 확대)을 막는다. 손가락 끌기·스크롤은 그대로 된다.
+     전시장 화면·사진 보기처럼 따로 touch-action을 정한 곳은 그 규칙을 따른다. */
+  touch-action: manipulation;
 }
 
 html,
@@ -109,6 +112,34 @@ input {
 
 button {
   cursor: pointer;
+}
+
+/*
+ * 모바일 터치 정리 (사이트 전체)
+ * 길게 누르거나 여러 번 누를 때 뜨던 글자 선택, "복사하기 · 찾아보기" 메뉴, 회색 눌림 표시를 숨긴다.
+ * 글을 쓰는 칸(닉네임, 방명록)과 벽 글 읽기 카드는 예외로 둔다.
+ * 인증샷 미리보기 사진(.photo-preview__image)은 길게 눌러 저장할 수 있게 따로 열어 두었다.
+ */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+input,
+textarea,
+[contenteditable='true'],
+.artwork-viewer__reading {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+img {
+  -webkit-user-drag: none;
 }
 
 .exhibition-app,

@@ -11,6 +11,7 @@ if (!appElement) {
 // 카카오톡·인스타그램 앱 안에서 열었으면 "브라우저에서 열어 주세요" 화면만 보여 주고 전시는 시작하지 않는다
 if (!showInAppGate(appElement)) {
   keepViewportAtTop()
+  blockBrowserTouchGestures()
   const app = new App(appElement)
   app.start()
 }
@@ -40,4 +41,27 @@ function keepViewportAtTop(): void {
   window.visualViewport?.addEventListener('resize', reset)
   window.addEventListener('scroll', reset, { passive: true })
   window.addEventListener('orientationchange', () => window.setTimeout(reset, 300))
+}
+
+/**
+ * 브라우저가 스스로 하는 터치 동작 중 전시 조작과 부딪히는 것을 막는다. (CSS 쪽은 style.css "모바일 터치 정리")
+ * 1) iOS Safari는 viewport의 maximum-scale=1을 무시하고 두 손가락으로 페이지 전체를 확대한다.
+ *    버튼·안내창 위에서 핀치하면 화면이 확대된 채 남아 조작이 먹히지 않던 원인이다.
+ *    전시장 화면과 사진 보기의 확대·축소는 사이트가 직접 처리하므로 영향이 없다.
+ * 2) 터치 기기에서 길게 누르면 뜨는 메뉴(이미지 저장·복사 등)를 막는다.
+ *    글 쓰는 칸, 벽 글 읽기 카드, 인증샷 미리보기 사진은 그대로 둔다. PC 마우스 오른쪽 클릭은 건드리지 않는다.
+ */
+function blockBrowserTouchGestures(): void {
+  const preventDefault = (event: Event) => event.preventDefault()
+  for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
+    document.addEventListener(type, preventDefault, { passive: false })
+  }
+
+  if (!window.matchMedia('(pointer: coarse)').matches) return
+  const allowMenu = 'input, textarea, [contenteditable="true"], .artwork-viewer__reading, .photo-preview__image'
+  document.addEventListener('contextmenu', (event) => {
+    const target = event.target
+    if (target instanceof Element && target.closest(allowMenu)) return
+    event.preventDefault()
+  })
 }
