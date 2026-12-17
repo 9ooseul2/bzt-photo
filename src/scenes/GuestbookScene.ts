@@ -45,6 +45,10 @@ import { RemoteVisitors } from '../realtime/RemoteVisitors.ts'
 import type { LocalVisitorSnapshot, SharedRoomHost } from '../realtime/SharedRoomSession.ts'
 import type { PortalAction } from './portals/types.ts'
 
+/** 키보드로 다닐 때 문 앞 "Enter …" 안내를 띄우는 거리(m, 문 앞에 서는 자리에서) · 안내 높이(m) */
+const PORTAL_KEY_HINT_DISTANCE = 2.0
+const PORTAL_KEY_HINT_HEIGHT = 0.9
+
 /** 키보드로 다닐 때 "Space 앉기"를 띄우는 거리 (앉기 전에 서는 자리에서) */
 const SEAT_KEY_HINT_DISTANCE = 1.0
 /** 이만큼 가까우면 걸어가지 않고 바로 앉는다 */
@@ -99,6 +103,10 @@ export class GuestbookScene implements SharedRoomHost {
   /** 키보드: 구슬 가까이 서면 구슬 아래 "Enter 인스타그램" */
   private readonly linkKeyHint: SeatKeyHint
   private linkKeyTarget: InstagramLink | undefined
+  /** 키보드: 문 앞에 서면 "Enter 들어가기" (12-18) */
+  private readonly portalKeyHint: SeatKeyHint
+  private portalKeyTarget: PortalInstance | undefined
+  private readonly portalHintPosition = new Vector3()
   /** 북쪽 벽 가운데 마무리 시 */
   private readonly wallTexts: WallTexts
   /** 걸어가는 중인 의자 · 벤치 자리 */
@@ -177,6 +185,7 @@ export class GuestbookScene implements SharedRoomHost {
     this.keyboardControls = new KeyboardMovementControls(this.movementInput, () => this.interactionEnabled, this.onSpaceKey)
     this.seatKeyHint = new SeatKeyHint(this.container)
     this.linkKeyHint = new SeatKeyHint(this.container, 'Enter')
+    this.portalKeyHint = new SeatKeyHint(this.container, 'Enter')
     window.addEventListener('keydown', this.onLinkKey)
     this.joystick = new VirtualJoystick(this.container, this.movementInput)
     this.jumpButton = new JumpButton(this.container, () => this.character.jump())
@@ -253,6 +262,7 @@ export class GuestbookScene implements SharedRoomHost {
     this.wallTexts.dispose()
     this.seatKeyHint.dispose()
     this.linkKeyHint.dispose()
+    this.portalKeyHint.dispose()
     window.removeEventListener('keydown', this.onLinkKey)
     this.seatTakenNotice?.dispose()
     this.destinationMarker.dispose()
@@ -512,11 +522,48 @@ export class GuestbookScene implements SharedRoomHost {
     if (event.repeat || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
     const target = event.target
     if (target instanceof HTMLElement && target !== document.body && target !== this.canvas) return
+    if (!this.interactionEnabled) return
     const link = this.linkKeyTarget
-    if (!link || !this.interactionEnabled) return
+    if (link) {
+      event.preventDefault()
+      this.portalApproach.cancel()
+      this.onLinkSelected(link)
+      return
+    }
+    // 12-18: 문 앞이면 그 문으로 (전시실로 돌아가기 · GIFT SHOP)
+    const portal = this.portalKeyTarget
+    if (!portal) return
     event.preventDefault()
-    this.portalApproach.cancel()
-    this.onLinkSelected(link)
+    this.cancelPendingSeat()
+    this.portalApproach.start(portal)
+  }
+
+  /**
+   * 키보드로 다니는 관람객에게만 (12-18): 문 앞에 서면 문 안에 "Enter 들어가기" 안내 (문 이름은 문에 이미 쓰여 있음).
+   * Enter를 누르면 문을 눌렀을 때처럼 문 앞까지 걸어가 다음 방으로 간다.
+   */
+  private updatePortalKeyHint(): void {
+    const hint = this.portalKeyHint
+    this.portalKeyTarget = undefined
+    if (!this.hasUsedKeyboard || !this.interactionEnabled || this.seatedAt || this.linkKeyTarget !== undefined || this.portalApproach.activePortalId !== undefined) {
+      hint.hide()
+      return
+    }
+    const position = this.character.root.position
+    const portal = this.portals.findNearest(position.x, position.z, PORTAL_KEY_HINT_DISTANCE)
+    if (!portal) {
+      hint.hide()
+      return
+    }
+    // 문 안 검은 면, 문 이름 글자보다 조금 아래
+    this.portalHintPosition.copy(portal.facingPoint).setY(PORTAL_KEY_HINT_HEIGHT).project(this.thirdPersonCamera.camera)
+    if (this.portalHintPosition.z > 1) {
+      hint.hide()
+      return
+    }
+    const { clientWidth, clientHeight } = this.container
+    this.portalKeyTarget = portal
+    hint.showAt(((this.portalHintPosition.x + 1) / 2) * clientWidth, ((1 - this.portalHintPosition.y) / 2) * clientHeight, '들어가기')
   }
 
   /** 키보드로 다니는 관람객에게만: 테이블 옆에 서면 가까운 구슬 아래 "Enter 인스타그램" (12-17) */
@@ -673,6 +720,7 @@ export class GuestbookScene implements SharedRoomHost {
     this.updatePendingSeat()
     this.updateSeatKeyHint()
     this.updateLinkKeyHint()
+    this.updatePortalKeyHint()
     this.destinationMarker.update(deltaSeconds)
     this.remoteVisitors.update(deltaSeconds, now, this.character.root.position)
     this.postits.update(now)

@@ -56,6 +56,16 @@ import { createWallLabels } from './exhibition/debug/wallLabels.ts'
 import { RemoteVisitors } from '../realtime/RemoteVisitors.ts'
 import type { LocalVisitorSnapshot, SharedRoomHost } from '../realtime/SharedRoomSession.ts'
 
+/**
+ * 키보드 Enter 대상 찾기 (12-18): 캐릭터가 바라보는 쪽으로 이 거리(m)까지 여러 높이 · 각도의 선을 쏴서
+ * 가장 앞에 있는 문 · 사진 · 벽 글 · 서문을 고른다. 바라보는 것 하나만 고르므로 문과 사진이 가까이 있어도 겹치지 않는다.
+ */
+const ENTER_KEY_REACH = 3.0
+const ENTER_KEY_RAY_HEIGHTS = [0.9, 1.3, 1.7, 2.1, 2.5] as const
+const ENTER_KEY_RAY_ANGLES = [0, -0.35, 0.35] as const
+/** 찾기는 이 간격(초)마다 (매 프레임 할 필요 없음) */
+const ENTER_KEY_SCAN_INTERVAL = 0.12
+
 /** 소파 앞 서는 자리에서 이 거리(m) 안에 있으면 키보드 안내(Space 앉기)를 띄운다 */
 const SEAT_KEY_HINT_DISTANCE = 1.0
 /** 방에 들어오면 문 앞에서 방 안쪽으로 이만큼(m)까지 들어선 자리에서 시작 (stepIntoRoom) */
@@ -101,6 +111,9 @@ interface WallTextTarget {
   point: Vector3
   normal: Vector3
 }
+
+/** 키보드 Enter로 열 수 있는 것 (의자는 Space라 빠짐) */
+type EnterKeyTarget = { artwork?: ArtworkInstance; portal?: PortalInstance; roomIntro?: RoomIntroInstance; wallText?: WallTextTarget }
 
 interface PendingRoomIntro {
   elapsed: number
@@ -180,6 +193,14 @@ export class ExhibitionScene implements SharedRoomHost {
   private readonly roomNotice: RoomNotice | undefined
   /** 키보드로 다니는 관람객용 "Space 앉기" 안내 */
   private readonly seatKeyHint: SeatKeyHint | undefined
+  /** 키보드: 문 앞에 서면 "Enter 들어가기" (12-18) */
+  private readonly portalKeyHint: SeatKeyHint
+  /** 지금 Enter로 열 수 있는 것과 안내를 띄울 자리 (12-18: 문 + 사진 · 벽 글 · 서문) */
+  private enterKeyTarget: { target: EnterKeyTarget; point: Vector3 } | undefined
+  private enterKeyScanCooldown = 0
+  private readonly portalHintPosition = new Vector3()
+  private readonly enterRayOrigin = new Vector3()
+  private readonly enterRayDirection = new Vector3()
   /** 지금 Space를 누르면 앉게 될 소파 */
   private seatKeyTarget: CinemaSeat | undefined
   /** 키보드로 한 번이라도 걸었는지 (마우스·모바일 관람객에게는 키 안내를 띄우지 않는다) */
@@ -333,6 +354,8 @@ export class ExhibitionScene implements SharedRoomHost {
     )
     this.registerPointerControls()
     this.keyboardControls = new KeyboardMovementControls(this.movementInput, () => this.interactionEnabled, this.onSpaceKey)
+    this.portalKeyHint = new SeatKeyHint(this.container, 'Enter')
+    window.addEventListener('keydown', this.onEnterKey)
     this.joystick = new VirtualJoystick(this.container, this.movementInput)
     this.jumpButton = new JumpButton(this.container, () => this.character.jump())
     if (roomDefinition.cinema) {
@@ -364,6 +387,8 @@ export class ExhibitionScene implements SharedRoomHost {
     this.jumpButton.dispose()
     this.roomNotice?.dispose()
     this.seatKeyHint?.dispose()
+    this.portalKeyHint.dispose()
+    window.removeEventListener('keydown', this.onEnterKey)
     this.canvas.removeEventListener('pointerdown', this.onPointerDown)
     this.canvas.removeEventListener('pointermove', this.onPointerMove)
     this.canvas.removeEventListener('pointerup', this.onPointerUp)
@@ -863,6 +888,87 @@ export class ExhibitionScene implements SharedRoomHost {
    * 키보드로 다니는 관람객에게만: 소파 앞(1m 안)에 서면 그 소파 위에 "Space 앉기",
    * 앉아 있으면 화면 아래에 "Space 일어나기"를 띄운다.
    */
+  /**
+   * 키보드로 다니는 관람객에게만 (12-18): 바라보는 앞(3m 안)에 문이 있으면 "Enter 들어가기",
+   * 사진 · 벽 글 · 서문이 있으면 "Enter 크게 보기"를 그 자리에 띄운다. 한 번에 하나만.
+   */
+  private updatePortalKeyHint(deltaSeconds: number): void {
+    const hint = this.portalKeyHint
+    const isBusy = this.portalApproach.activePortalId !== undefined || this.pendingViewing || this.pendingRoomIntro || this.pendingWallText
+    if (!this.hasUsedKeyboard || !this.interactionEnabled || this.seatedAt || isBusy) {
+      this.enterKeyTarget = undefined
+      this.enterKeyScanCooldown = 0
+      hint.hide()
+      return
+    }
+    this.enterKeyScanCooldown -= deltaSeconds
+    if (this.enterKeyScanCooldown <= 0) {
+      this.enterKeyScanCooldown = ENTER_KEY_SCAN_INTERVAL
+      this.enterKeyTarget = this.findEnterKeyTarget()
+    }
+    const found = this.enterKeyTarget
+    if (!found) {
+      hint.hide()
+      return
+    }
+    this.portalHintPosition.copy(found.point).project(this.thirdPersonCamera.camera)
+    if (this.portalHintPosition.z > 1) {
+      hint.hide()
+      return
+    }
+    const { clientWidth, clientHeight } = this.container
+    hint.showAt(((this.portalHintPosition.x + 1) / 2) * clientWidth, ((1 - this.portalHintPosition.y) / 2) * clientHeight, found.target.portal ? '들어가기' : '크게 보기')
+  }
+
+  /** 캐릭터가 바라보는 쪽으로 선을 여러 개 쏴서 가장 앞(가운데 · 가까운 것 우선)의 대상을 고른다 */
+  private findEnterKeyTarget(): { target: EnterKeyTarget; point: Vector3 } | undefined {
+    const position = this.character.root.position
+    const heading = this.character.root.rotation.y
+    let best: { target: EnterKeyTarget; point: Vector3; score: number } | undefined
+    this.raycaster.far = ENTER_KEY_REACH
+    try {
+      for (const angle of ENTER_KEY_RAY_ANGLES) {
+        this.enterRayDirection.set(Math.sin(heading + angle), 0, Math.cos(heading + angle))
+        for (const height of ENTER_KEY_RAY_HEIGHTS) {
+          this.enterRayOrigin.set(position.x, height, position.z)
+          this.raycaster.set(this.enterRayOrigin, this.enterRayDirection)
+          const hit = this.getInteractiveHitAtRay()
+          if (!hit || hit.target.seat) continue
+          const score = hit.distance + Math.abs(angle) * 1.5
+          if (best && best.score <= score) continue
+          const { seat: _seat, ...target } = hit.target
+          best = { target, point: target.portal ? target.portal.facingPoint.clone().setY(0.9) : hit.point, score }
+        }
+      }
+    } finally {
+      this.raycaster.far = Infinity
+    }
+    return best ? { target: best.target, point: best.point } : undefined
+  }
+
+  /** Enter: 바라보는 문으로 들어가거나 사진 · 벽 글 · 서문을 크게 본다 (버튼 · 글 입력에 있는 Enter는 건드리지 않음) */
+  private readonly onEnterKey = (event: KeyboardEvent): void => {
+    if (event.code !== 'Enter' && event.code !== 'NumpadEnter') return
+    if (event.repeat || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    const eventTarget = event.target
+    if (eventTarget instanceof HTMLElement && eventTarget !== document.body && eventTarget !== this.canvas) return
+    const found = this.enterKeyTarget
+    if (!found || !this.interactionEnabled) return
+    event.preventDefault()
+    this.enterKeyTarget = undefined
+    const { target } = found
+    // 마우스로 눌렀을 때와 같은 동작 (handleSceneClick)
+    this.cancelPendingSeat()
+    if (target.artwork) this.startArtworkViewing(target.artwork)
+    else if (target.portal) {
+      this.cancelPendingViewing()
+      this.cancelPendingRoomIntro()
+      this.cancelPendingWallText()
+      this.portalApproach.start(target.portal)
+    } else if (target.roomIntro) this.startRoomIntro(target.roomIntro)
+    else if (target.wallText) this.startWallText(target.wallText)
+  }
+
   private updateSeatKeyHint(): void {
     const hint = this.seatKeyHint
     if (!hint || (!this.cinema && !this.benches)) return
@@ -1074,33 +1180,38 @@ export class ExhibitionScene implements SharedRoomHost {
 
   /** Interactive foreground content is valid only when rendered in front of structural room geometry. */
   private getInteractiveTargetAtRay(): { artwork?: ArtworkInstance; portal?: PortalInstance; roomIntro?: RoomIntroInstance; seat?: CinemaSeat; wallText?: WallTextTarget } | undefined {
+    return this.getInteractiveHitAtRay()?.target
+  }
+
+  /** 가장 앞에 맞은 대상 + 거리 · 맞은 자리 (키보드 Enter 찾기도 씀) */
+  private getInteractiveHitAtRay(): { distance: number; point: Vector3; target: { artwork?: ArtworkInstance; portal?: PortalInstance; roomIntro?: RoomIntroInstance; seat?: CinemaSeat; wallText?: WallTextTarget } } | undefined {
     const artworkHit = this.raycaster.intersectObject(this.artworkGallery.group, true)[0]
     const portalHit = this.raycaster.intersectObject(this.portals.group, true)[0]
     const roomIntroHit = this.raycaster.intersectObject(this.roomIntroGallery.group, true)[0]
     const wallTextHit = this.raycaster.intersectObject(this.wallTexts.group, true)[0]
     const roomHit = this.raycaster.intersectObject(this.room.group, true)[0]
     const isInFrontOfRoom = (distance: number): boolean => !roomHit || distance < roomHit.distance
-    const targets: Array<{ distance: number; target: { artwork?: ArtworkInstance; portal?: PortalInstance; roomIntro?: RoomIntroInstance; seat?: CinemaSeat; wallText?: WallTextTarget } }> = []
+    const targets: Array<{ distance: number; point: Vector3; target: { artwork?: ArtworkInstance; portal?: PortalInstance; roomIntro?: RoomIntroInstance; seat?: CinemaSeat; wallText?: WallTextTarget } }> = []
     const artwork = artworkHit && isInFrontOfRoom(artworkHit.distance) ? this.artworkGallery.getArtworkFromObject(artworkHit.object) : undefined
     const portal = portalHit && isInFrontOfRoom(portalHit.distance) ? this.portals.getPortalFromObject(portalHit.object) : undefined
     const roomIntro = roomIntroHit && isInFrontOfRoom(roomIntroHit.distance) ? this.roomIntroGallery.getIntroFromObject(roomIntroHit.object) : undefined
-    if (artwork && artworkHit) targets.push({ distance: artworkHit.distance, target: { artwork } })
-    if (portal && portalHit) targets.push({ distance: portalHit.distance, target: { portal } })
-    if (roomIntro && roomIntroHit) targets.push({ distance: roomIntroHit.distance, target: { roomIntro } })
+    if (artwork && artworkHit) targets.push({ distance: artworkHit.distance, point: artworkHit.point, target: { artwork } })
+    if (portal && portalHit) targets.push({ distance: portalHit.distance, point: portalHit.point, target: { portal } })
+    if (roomIntro && roomIntroHit) targets.push({ distance: roomIntroHit.distance, point: roomIntroHit.point, target: { roomIntro } })
     const wallText = wallTextHit && isInFrontOfRoom(wallTextHit.distance) ? this.wallTexts.getTextFromObject(wallTextHit.object) : undefined
-    if (wallText && wallTextHit) targets.push({ distance: wallTextHit.distance, target: { wallText: { ...wallText, point: wallTextHit.point.clone() } } })
+    if (wallText && wallTextHit) targets.push({ distance: wallTextHit.distance, point: wallTextHit.point, target: { wallText: { ...wallText, point: wallTextHit.point.clone() } } })
     if (this.cinema) {
       const seatHit = this.raycaster.intersectObject(this.cinema.group, true).find((hit) => this.cinema?.getSeatFromObject(hit.object))
       const seat = seatHit && isInFrontOfRoom(seatHit.distance) ? this.cinema.getSeatFromObject(seatHit.object) : undefined
-      if (seat && seatHit) targets.push({ distance: seatHit.distance, target: { seat } })
+      if (seat && seatHit) targets.push({ distance: seatHit.distance, point: seatHit.point, target: { seat } })
     }
     if (this.benches) {
       const seatHit = this.raycaster.intersectObject(this.benches.group, true).find((hit) => this.benches?.getSeatFromObject(hit.object))
       const seat = seatHit && isInFrontOfRoom(seatHit.distance) ? this.benches.getSeatFromObject(seatHit.object) : undefined
-      if (seat && seatHit) targets.push({ distance: seatHit.distance, target: { seat } })
+      if (seat && seatHit) targets.push({ distance: seatHit.distance, point: seatHit.point, target: { seat } })
     }
     targets.sort((left, right) => left.distance - right.distance)
-    return targets[0]?.target
+    return targets[0]
   }
 
   private readonly resize = (): void => {
@@ -1130,6 +1241,7 @@ export class ExhibitionScene implements SharedRoomHost {
     this.updatePendingWallText(deltaSeconds)
     this.updatePendingSeat()
     this.updateSeatKeyHint()
+    this.updatePortalKeyHint(deltaSeconds)
     this.portalApproach.update(deltaSeconds)
     this.portals.update(now / 1_000)
     this.overheadDisplay.updateEmotion(this.emotionState.state, now)
