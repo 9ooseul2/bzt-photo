@@ -16,6 +16,8 @@ export class RoomSwitcher {
   private currentRoomId: string | undefined
   private readonly host: HTMLElement
   private readonly menu: HTMLElement
+  /** [이동] 옆 '지금 여기' 표시 */
+  private readonly here: HTMLElement
   private readonly occupancyProvider: OccupancyProvider
   private readonly onSelect: (roomId: string) => void
   private readonly onGuestbook: () => void
@@ -33,11 +35,18 @@ export class RoomSwitcher {
     this.occupancyProvider = occupancyProvider
     this.onSelect = callbacks.onSelect
     this.onGuestbook = callbacks.onGuestbook
+    // [이동 ▾] 옆에 지금 있는 전시관 이름 (메뉴를 열지 않아도 내 위치를 알 수 있게)
     this.host.innerHTML = `
-      <button class="room-switcher__toggle" type="button" aria-haspopup="menu" aria-expanded="false">
-        <span>이동</span>
-        <svg class="room-switcher__chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
-      </button>
+      <div class="room-switcher__bar">
+        <button class="room-switcher__toggle" type="button" aria-haspopup="menu" aria-expanded="false">
+          <span>이동</span>
+          <svg class="room-switcher__chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+        </button>
+        <p class="room-switcher__here" aria-live="polite" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6.1-6.5-11A6.5 6.5 0 0 1 18.5 10c0 4.9-6.5 11-6.5 11z" /><circle cx="12" cy="10" r="2.3" /></svg>
+          <span class="room-switcher__here-text"></span>
+        </p>
+      </div>
       <div class="room-switcher__menu" role="menu" aria-label="이동할 곳" hidden></div>
     `
     const button = host.querySelector<HTMLButtonElement>('.room-switcher__toggle')
@@ -45,6 +54,7 @@ export class RoomSwitcher {
     if (!button || !menu) throw new Error('Room switcher could not be created.')
     this.button = button
     this.menu = menu
+    this.here = host.querySelector<HTMLElement>('.room-switcher__here')!
     this.button.addEventListener('click', this.toggle)
     this.button.addEventListener('keydown', this.handleButtonKeydown)
     this.menu.addEventListener('keydown', this.handleMenuKeydown)
@@ -81,6 +91,10 @@ export class RoomSwitcher {
   }
 
   private readonly render = (): void => {
+    const currentRoom = this.rooms.find((room) => room.id === this.currentRoomId)
+    this.here.hidden = !currentRoom
+    this.here.querySelector('.room-switcher__here-text')!.textContent = currentRoom?.displayName ?? ''
+    this.here.setAttribute('aria-label', currentRoom ? `지금 위치: ${currentRoom.displayName}` : '')
     const activeElement = document.activeElement
     const roomItems = this.rooms.map((room) => {
       const isCurrent = room.id === this.currentRoomId
