@@ -15,8 +15,10 @@ export class JumpButton {
     this.button.type = 'button'
     this.button.className = 'jump-button'
     this.button.setAttribute('aria-label', '점프')
+    // 위 화살표 + 바닥 선(뛰어오르는 모양)과 'JUMP' 글자를 함께 보여 줘서 점프 버튼인 줄 바로 알게 한다
     this.button.innerHTML =
-      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V6M6 11.5 12 5.5l6 6" /></svg>'
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 8.5 12 3.5l5 5M6 20h12" /></svg>' +
+      '<span class="jump-button__label" aria-hidden="true">JUMP</span>'
     host.append(this.button)
 
     // 손가락을 대는 순간 뛴다 (click 은 손을 뗄 때라 늦게 느껴진다).
