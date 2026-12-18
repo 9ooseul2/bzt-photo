@@ -1,5 +1,5 @@
 /**
- * 전시 서문 화면 (캐릭터를 만든 뒤, 1관에 들어가기 전). 처음 온 방문자에게 한 번만 보여 준다.
+ * 전시 서문 화면 (캐릭터를 만든 뒤, 1관에 들어가기 전). 12-18부터 들어올 때마다 보여 준다 (예전: 처음 한 번만).
  * 까만 화면에 전시 서문 「사랑의 반경」 본문이 묶음별로 차례로 빛을 띠며 떠오르고,
  * 그동안 뒤에서 1관과 사진을 미리 불러 둔다. 마지막 문장까지 뜨고 준비가 끝나면
  * "5초 뒤 입장합니다" → 4 → … → 1 → 서문이 사라지며 전시장 시작 (COUNTDOWN_SECONDS).
@@ -32,26 +32,6 @@ const GROUP_INTERVAL = 4200
 const FADE_IN = 1600
 /** 마지막 문장이 뜬 뒤 입장까지 초 */
 const COUNTDOWN_SECONDS = 5
-/** 서문을 본 적 있는지 기억하는 브라우저 저장 이름 */
-const SEEN_KEY = 'bzt-prologue-seen'
-
-/** 이 브라우저에서 서문을 처음 보는지 (주소 끝에 ?prologue를 붙이면 언제나 다시 보여 줌: 팀 확인용) */
-export function shouldShowPrologue(): boolean {
-  if (new URLSearchParams(window.location.search).has('prologue')) return true
-  try {
-    return window.localStorage.getItem(SEEN_KEY) !== '1'
-  } catch {
-    return true
-  }
-}
-
-function rememberPrologueSeen(): void {
-  try {
-    window.localStorage.setItem(SEEN_KEY, '1')
-  } catch {
-    // 저장이 막힌 브라우저(시크릿 모드 등)에서는 다음에 또 보일 수 있다
-  }
-}
 
 export class Prologue {
   private readonly host: HTMLElement
@@ -231,7 +211,6 @@ export class Prologue {
   private close(): void {
     this.clearTimers()
     window.removeEventListener('keydown', this.onKeydown)
-    rememberPrologueSeen()
     this.host.classList.add('prologue--leaving')
     window.setTimeout(() => {
       this.host.hidden = true

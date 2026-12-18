@@ -4,7 +4,7 @@ import { createExhibitionShell } from '../ui/createExhibitionShell.ts'
 import { EntryScreen } from '../ui/EntryScreen.ts'
 import { FloatingActions } from '../ui/FloatingActions.ts'
 import { LoadingScreen } from '../ui/LoadingScreen.ts'
-import { Prologue, shouldShowPrologue } from '../ui/Prologue.ts'
+import { Prologue } from '../ui/Prologue.ts'
 import { ViewingGuide } from '../ui/ViewingGuide.ts'
 import { GuestbookUi } from '../ui/GuestbookUi.ts'
 import { PhotoPreview } from '../ui/PhotoPreview.ts'
@@ -184,7 +184,7 @@ export class App {
   }
 
   /**
-   * 첫 입장(최초 1회): 까만 화면에 전시 서문을 띄워 두고, 그 뒤에서 1관과 벽 사진을 미리 불러온다.
+   * 입장할 때마다: 까만 화면에 전시 서문을 띄워 두고, 그 뒤에서 1관과 벽 사진을 미리 불러온다.
    * 서문이 다 뜨고 사진 준비가 끝나면 "5초 뒤 입장합니다" 카운트다운 → 저절로 1관 (처음이면 조작 안내).
    */
   private async enterWithPrologue(): Promise<void> {
@@ -520,9 +520,8 @@ export class App {
     if (this.customizerMode === 'entry') {
       this.session.setNickname(nickname)
       this.guestbookUi.setNickname(this.session.nickname)
-      // 전시 서문은 이 브라우저에서 처음 들어올 때 한 번만
-      if (shouldShowPrologue()) void this.enterWithPrologue()
-      else void this.initializeGallery(true)
+      // 전시 서문은 들어올 때마다 (12-18, 화면을 눌러 넘기거나 건너뛸 수 있음)
+      void this.enterWithPrologue()
       return
     }
     this.scene?.applyCustomization(customization)
