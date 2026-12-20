@@ -31,6 +31,13 @@ import type { ExhibitionRoomDefinition } from '../rooms/types.ts'
 import type { PortalConfig } from '../scenes/portals/types.ts'
 import { NullOccupancyProvider } from '../services/occupancy.ts'
 
+/** 탭을 숨긴 뒤 이만큼 지나면 실시간 연결을 끊는다 (돌아오면 다시 연결) */
+const SHARED_ROOM_HIDDEN_GRACE_MS = 30_000
+/** 방 안에서 이만큼 아무 조작이 없으면 실시간 연결을 끊는다 (움직이면 다시 연결) */
+const SHARED_ROOM_IDLE_MS = 10 * 60_000
+/** 조작이 없는지 살펴보는 간격 */
+const SHARED_ROOM_IDLE_CHECK_MS = 30_000
+
 /** Coordinates the page shell and the active 3D exhibition scene. */
 /** 방명록 저장 실패 시 안내 문구 */
 const GUESTBOOK_SAVE_MESSAGES: Readonly<Record<GuestbookSaveError, string>> = {
@@ -77,6 +84,11 @@ export class App {
   private sceneTransitionInProgress = false
   /** 방명록 · 영상관의 실시간 함께 있기 (그 밖의 방에서는 없음) */
   private sharedRoom: SharedRoomSession | undefined
+  /** 지금 방(방명록 · 영상관)의 실시간 연결을 다시 만드는 함수. 탭을 숨겼다 돌아올 때 쓴다 (12-20) */
+  private sharedRoomFactory: (() => SharedRoomSession) | undefined
+  private sharedRoomPauseTimer: number | undefined
+  /** 마지막으로 클릭 · 터치 · 키보드를 쓴 시각 (조작 없으면 끊기용, 12-20) */
+  private lastInteractionAt = Date.now()
   private readonly photoButton: HTMLButtonElement
   private readonly photoPreview: PhotoPreview
   private readonly photoRetakeBar: PhotoRetakeBar
@@ -147,7 +159,18 @@ export class App {
     })
     this.entryScreen = new EntryScreen(shell.entryHost, () => this.openEntryCustomizer())
     // 창을 닫거나 다른 사이트로 가면 바로 방에서 나간다 (다른 사람 화면에서 개구리가 곧바로 사라지게)
-    window.addEventListener('pagehide', () => this.stopSharedRoom())
+    window.addEventListener('pagehide', () => this.pauseSharedRoom())
+    // 뒤로 가기로 다시 돌아온 경우 (브라우저가 페이지를 그대로 보관했다가 되살린 경우)
+    window.addEventListener('pageshow', (event) => { if (event.persisted) this.resumeSharedRoom() })
+    // 12-20: 탭을 숨기거나 휴대폰 화면을 끄면 잠시 뒤 연결을 끊고, 돌아오면 다시 잇는다
+    // (숨겨진 탭이 연결을 붙잡거나 재연결을 반복해 동시 접속 수가 부풀던 문제)
+    document.addEventListener('visibilitychange', () => this.handleVisibilityChange())
+    // 12-20: 화면은 켜 둔 채 자리를 비운 경우 — 10분 동안 조작이 없으면 끊고, 다시 만지면 잇는다
+    const markInteraction = (): void => this.handleInteraction()
+    for (const type of ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const) {
+      window.addEventListener(type, markInteraction, { capture: true, passive: true })
+    }
+    window.setInterval(() => this.checkSharedRoomIdle(), SHARED_ROOM_IDLE_CHECK_MS)
   }
 
   start(): void {
@@ -251,7 +274,7 @@ export class App {
       // 영상관에서만 다른 방문자와 함께 있기 (전시실 1~4관은 혼자 보기)
       if (roomDefinition.cinema) {
         const { width, depth } = roomDefinition.config.dimensions
-        this.sharedRoom = new SharedRoomSession({
+        this.sharedRoomFactory = () => new SharedRoomSession({
           roomKey: 'video-room',
           bounds: { halfWidth: width / 2, halfDepth: depth / 2 },
           seatIds: scene.remoteVisitors.seatIds,
@@ -260,6 +283,7 @@ export class App {
           look: this.customizationStore.state,
           emotionState: this.emotionState,
         })
+        this.resumeSharedRoom()
       }
       this.loadingScreen.hide()
       this.updatePhotoButton()
@@ -318,18 +342,20 @@ export class App {
         (link) => this.giftShopCard.open({ title: 'INSTAGRAM', message: `@${link.handle} 인스타그램으로 이동합니다.`, url: link.url }),
       )
       this.guestbookScene.start()
-      this.sharedRoom = new SharedRoomSession({
+      const guestbookScene = this.guestbookScene
+      this.sharedRoomFactory = () => new SharedRoomSession({
         roomKey: 'guestbook',
         bounds: { halfWidth: GUESTBOOK_ROOM_DIMENSIONS.width / 2, halfDepth: GUESTBOOK_ROOM_DIMENSIONS.depth / 2 },
         // 12-15: 방명록 의자 · 벤치에 앉기 (영상관 소파와 같은 방식)
-        seatIds: this.guestbookScene.remoteVisitors.seatIds,
-        host: this.guestbookScene,
+        seatIds: guestbookScene.remoteVisitors.seatIds,
+        host: guestbookScene,
         nickname: this.session.nickname,
         look: this.customizationStore.state,
         emotionState: this.emotionState,
         onGuestbookAdded: (entryId) => { void this.showOthersGuestbookEntry(entryId) },
         onGuestbookRemoved: (entryId) => { void this.removeOthersGuestbookEntry(entryId) },
       })
+      this.resumeSharedRoom()
       this.guestbookUi.showGuestbookControls()
       this.updatePhotoButton()
     })
@@ -479,9 +505,52 @@ export class App {
     scene.removeEntry(entryId)
   }
 
+  /** 방을 떠날 때: 연결을 끊고, 돌아와도 다시 잇지 않는다 */
   private stopSharedRoom(): void {
+    this.sharedRoomFactory = undefined
+    this.pauseSharedRoom()
+  }
+
+  /** 잠시 끊기: 같은 방에 있는 채로 연결만 끊는다 (다시 보이면 resumeSharedRoom 으로 잇는다) */
+  private pauseSharedRoom(): void {
+    if (this.sharedRoomPauseTimer !== undefined) window.clearTimeout(this.sharedRoomPauseTimer)
+    this.sharedRoomPauseTimer = undefined
     this.sharedRoom?.dispose()
     this.sharedRoom = undefined
+  }
+
+  /** 지금 방이 방명록 · 영상관이고 화면이 보이는 중이면 연결한다 (이미 연결돼 있으면 그대로) */
+  private resumeSharedRoom(): void {
+    if (this.sharedRoomPauseTimer !== undefined) window.clearTimeout(this.sharedRoomPauseTimer)
+    this.sharedRoomPauseTimer = undefined
+    if (this.sharedRoom || !this.sharedRoomFactory || document.visibilityState === 'hidden') return
+    // 다시 이을 때는 방금 조작한 것으로 본다 (곧바로 다시 끊기지 않게)
+    this.lastInteractionAt = Date.now()
+    this.sharedRoom = this.sharedRoomFactory()
+  }
+
+  private handleInteraction(): void {
+    this.lastInteractionAt = Date.now()
+    // 조작이 없어 끊겼던 경우: 다시 만지면 바로 잇는다
+    if (!this.sharedRoom && this.sharedRoomFactory) this.resumeSharedRoom()
+  }
+
+  private checkSharedRoomIdle(): void {
+    if (!this.sharedRoom) return
+    if (Date.now() - this.lastInteractionAt >= SHARED_ROOM_IDLE_MS) this.pauseSharedRoom()
+  }
+
+  private handleVisibilityChange(): void {
+    if (document.visibilityState === 'visible') {
+      this.resumeSharedRoom()
+      return
+    }
+    // 잠깐 다른 앱 · 탭을 보고 오는 정도로는 끊지 않는다
+    if (!this.sharedRoom || this.sharedRoomPauseTimer !== undefined) return
+    this.sharedRoomPauseTimer = window.setTimeout(() => {
+      this.sharedRoomPauseTimer = undefined
+      if (document.visibilityState === 'hidden') this.pauseSharedRoom()
+    }, SHARED_ROOM_HIDDEN_GRACE_MS)
   }
 
   private async deleteGuestbookEntry(entryId: string): Promise<boolean> {
