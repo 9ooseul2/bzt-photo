@@ -9,16 +9,17 @@
     />
     <title>2026 비서재 사진전 - 비정형 온기</title>
     <script>
-      // 전시 종료 타이머: 2026-12-28 0시(한국 시간)부터 공개 주소에서는 종료 안내 페이지를 보여 준다.
+      // 전시 종료 타이머: closeAt에 적은 시각부터 공개 주소에서는 종료 안내 페이지를 보여 준다. null이면 꺼짐(전시를 계속 연다).
+      // 다시 쓸 때: Date.parse('2027-01-31T00:00:00+09:00') 처럼 한국 시간으로 적고, public/closing.html의 날짜도 맞춘다.
       // 내 컴퓨터(npm run dev)에서는 작동하지 않아서 전시를 계속 볼 수 있다. 주소 끝에 ?closing 을 붙이면 미리 볼 수 있다.
       ;(function () {
-        var closeAt = Date.parse('2026-12-28T00:00:00+09:00')
+        var closeAt = null
         var isPublic = /(^|\.)(non-ordinary-library\.com|github\.io)$/.test(location.hostname)
         function check() {
-          if (/[?&]closing\b/.test(location.search) || (isPublic && Date.now() >= closeAt)) location.replace('./closing.html')
+          if (/[?&]closing\b/.test(location.search) || (isPublic && closeAt !== null && Date.now() >= closeAt)) location.replace('./closing.html')
         }
         check()
-        if (isPublic) {
+        if (isPublic && closeAt !== null) {
           setInterval(check, 5000)
           document.addEventListener('visibilitychange', check)
         }
