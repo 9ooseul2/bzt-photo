@@ -106,7 +106,7 @@ const ENTRY_HTML = `
         <p class="heart-letter__eyebrow">2026 비서재 사진전</p>
         <h1 id="entry-title">비정형 온기</h1>
         <p class="heart-letter__theme">사랑의 반경</p>
-        <p class="heart-letter__date">2026.12.18 — 12.27</p>
+        <p class="heart-letter__date">2026.12.18 — 12.28</p>
         <p class="heart-letter__text">정의하지 않아도 연결될 수 있고, 정해진 형태가 없어도<br>여전히 사랑을 해 나가는 2026년 비서재 사람들의 이야기.</p>
         <p class="heart-letter__text heart-letter__text--sub">전시관 깊은 곳으로 들어갈수록 사랑의 반경이 넓어집니다. 올해 비서재에서 나눈 비정형의 온기를 다시 만나 보세요.</p>
         <button class="heart-letter__enter" type="button">입장하기</button>
