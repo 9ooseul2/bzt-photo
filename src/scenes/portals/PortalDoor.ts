@@ -136,7 +136,11 @@ function createInsideName(label: string): { mesh: Mesh<PlaneGeometry, MeshBasicM
       context.fillText(sub, canvas.width / 2, 455)
     } else {
       context.font = `600 120px ${font}`
-      context.fillText(main, canvas.width / 2, canvas.height / 2, canvas.width - 80)
+      // 긴 이름은 줄바꿈(\n)으로 나눠 쓴다
+      const lines = main.split('\n')
+      lines.forEach((line, index) => {
+        context.fillText(line, canvas.width / 2, canvas.height / 2 + (index - (lines.length - 1) / 2) * 165, canvas.width - 80)
+      })
     }
   }
   const texture = new CanvasTexture(canvas)

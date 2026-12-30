@@ -1172,6 +1172,8 @@ img {
 
 .gift-shop-card__message {
   margin: 0;
+  word-break: keep-all;
+  text-wrap: balance;
   color: var(--ink-muted);
   font-size: 0.92rem;
 }
