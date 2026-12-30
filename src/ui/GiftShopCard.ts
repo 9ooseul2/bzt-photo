@@ -7,7 +7,7 @@ export interface ExternalLinkTarget {
   url: string
 }
 
-const GIFT_SHOP_TARGET: ExternalLinkTarget = { title: 'GIFT SHOP', message: 'GIFT SHOP으로 이동합니다.', url: GIFT_SHOP_URL }
+const GIFT_SHOP_TARGET: ExternalLinkTarget = { title: '비서재 홈페이지로 이동해요', message: '어떤 공간인지, 어떤 모임이 있는지 볼 수 있어요.', url: GIFT_SHOP_URL }
 
 /**
  * Lightweight interstitial for the external shop, kept independent from the guestbook UI.
@@ -28,7 +28,7 @@ export class GiftShopCard {
     this.onVisibilityChange = onVisibilityChange
     this.host.innerHTML = `
       <section class="gift-shop-card__dialog" role="dialog" aria-modal="true" aria-labelledby="gift-shop-card-title">
-        <h2 id="gift-shop-card-title">GIFT SHOP</h2>
+        <h2 id="gift-shop-card-title"></h2>
         <p class="gift-shop-card__message"></p>
         <div class="gift-shop-card__actions">
           <button class="gift-shop-card__open" type="button">새 탭에서 열기</button>
